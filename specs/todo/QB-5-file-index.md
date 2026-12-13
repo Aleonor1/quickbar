@@ -1,7 +1,7 @@
 ---
 id: QB-5
 title: File index
-status: In Progress
+status: In Review
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-1]
@@ -44,3 +44,8 @@ As a user, I type part of a file's name, with or without diacritics, and open it
 7. Index build and `apply` never panic on unreadable folders (permission denied is skipped), proven with a folder made unreadable in the test (POSIX only) and by the error path being a skip.
 8. `docs/manual-test.md` gains: a new file on the Desktop is findable within 2 seconds; a deleted one disappears.
 9. Gates and test quality gate green; Windows target clippy clean.
+
+## Delivery log
+
+- 2026-12-13 impl-QB-5: In Progress on branch `story/QB-5-file-index` (standing approval from Aleonor1 covers the routine writes).
+- 2026-12-13 impl-QB-5: In Review, local pull request opened against `epic/EPIC-1-quickbar-v1`, gates green on fd8d703 (standing approval from Aleonor1 covers this routine write).

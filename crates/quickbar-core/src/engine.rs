@@ -217,6 +217,8 @@ mod tests {
     use crate::matcher::{score, Match, Target, Tier};
     use crate::provider::tests::item;
     use crate::tests::temp_dir;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
 
     /// Returns its candidates for any non-empty query, with the match given.
     struct Fixed {
@@ -253,6 +255,24 @@ mod tests {
                     });
                 }
             }
+        }
+    }
+
+    /// `Titles` under any provider id, counting its searches.
+    struct Counted {
+        id: &'static str,
+        titles: Titles,
+        searches: Arc<AtomicUsize>,
+    }
+
+    impl Provider for Counted {
+        fn id(&self) -> &'static str {
+            self.id
+        }
+
+        fn search(&self, query: &Query, out: &mut Vec<Candidate>) {
+            self.searches.fetch_add(1, Ordering::SeqCst);
+            self.titles.search(query, out);
         }
     }
 
@@ -478,6 +498,59 @@ mod tests {
             ..Settings::default()
         });
         assert_eq!(ids(&engine.search("  ")), ["app:Chrome"]);
+    }
+
+    #[test]
+    fn an_empty_query_finds_the_recent_items_without_searching_the_providers() {
+        let searches = Arc::new(AtomicUsize::new(0));
+        let counted = |id: &'static str, prefix: &str, title: &str| -> Box<dyn Provider> {
+            let candidates = (0..4)
+                .map(|i| {
+                    let title = format!("{title} {i}");
+                    let item = item(&format!("{prefix}:{i}"), &title);
+                    Candidate::new(
+                        item,
+                        open(&title),
+                        Match {
+                            tier: Tier::Exact,
+                            score: 0,
+                        },
+                    )
+                })
+                .collect();
+            Box::new(Counted {
+                id,
+                titles: Titles(candidates),
+                searches: Arc::clone(&searches),
+            })
+        };
+        let engine = engine(
+            8,
+            vec![
+                counted("apps", "app", "App"),
+                counted("files", "file", "File"),
+            ],
+        );
+        // Eight items the providers know, the first used most, below forty
+        // used more that no provider returns any more.
+        let found = [
+            "file:0", "app:0", "file:1", "app:1", "file:2", "app:2", "file:3", "app:3",
+        ];
+        let mut usage = Usage::default();
+        for (rank, id) in found.iter().enumerate() {
+            let (kind, n) = id.split_once(':').unwrap();
+            for _ in rank..found.len() {
+                usage.record(id, &format!("{kind} {n}"), 100);
+            }
+        }
+        for gone in 0..40 {
+            for _ in 0..10 {
+                usage.record(&format!("file:gone{gone}"), &format!("gone {gone}"), 100);
+            }
+        }
+        engine.set_usage(usage);
+        assert_eq!(ids(&engine.search("")), found);
+        assert_eq!(searches.load(Ordering::SeqCst), 0);
     }
 
     #[test]

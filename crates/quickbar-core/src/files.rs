@@ -538,6 +538,16 @@ mod tests {
             .collect()
     }
 
+    #[test]
+    fn touch_returns_the_native_path_form_for_a_nested_relative_path() {
+        let root = temp_dir("files-touch-native");
+        let path = touch(&root, "a/b/c.txt");
+        assert_eq!(
+            path.display().to_string(),
+            root.join("a").join("b").join("c.txt").display().to_string()
+        );
+    }
+
     fn depth_tree(name: &str) -> PathBuf {
         let root = temp_dir(name);
         touch(&root, "Docs/Raport Școală.docx");

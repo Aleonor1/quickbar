@@ -1,7 +1,7 @@
 ---
 id: QB-8
 title: File index tests fail on Windows (mixed path separators)
-status: To Do
+status: In Progress
 type: bug
 severity: P2
 effort: SMALL

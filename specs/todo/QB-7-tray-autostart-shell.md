@@ -1,7 +1,7 @@
 ---
 id: QB-7
 title: Tray, launch at login, single instance, window effects
-status: In Progress
+status: In Review
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-1]
@@ -48,3 +48,4 @@ As a user, quickbar is always there after I log in, never runs twice, and I can 
 ## Delivery log
 
 - 2026-12-13 impl-QB-7: In Progress on branch `story/QB-7-tray-autostart-shell` (standing approval from Aleonor1 covers the routine writes).
+- 2026-12-13 impl-QB-7: In Review, local pull request #2 (`story/QB-7-tray-autostart-shell` into `epic/EPIC-1-quickbar-v1`), gates green on 1f0ff4f (standing approval from Aleonor1 covers this routine write).

@@ -9,7 +9,7 @@ use tauri::AppHandle;
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
 
-use crate::{platform, window, AppState};
+use crate::{platform, tray, window, AppState};
 
 /// Performs `action`: `Ok` with an optional message for the footer, or `Err`
 /// with the message to show.
@@ -66,6 +66,7 @@ fn internal(
                 log::warn!("{warning}");
             }
             let registered = window::set_hotkey(app, &settings.hotkey);
+            tray::refresh_tooltip(app, &settings.hotkey);
             state.engine.set_settings(settings);
             hotkey::reload_result(warning, registered).map(Some)
         }

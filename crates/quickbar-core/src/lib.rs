@@ -4,6 +4,7 @@
 //! unit tested and measured by coverage on any machine. The `src-tauri`
 //! crate only wires this core to the window, the hotkey, and the OS.
 
+pub mod calc;
 pub mod clipboard;
 pub mod commands;
 pub mod engine;
@@ -14,6 +15,7 @@ pub mod matcher;
 pub mod os;
 pub mod provider;
 pub mod settings;
+pub mod shell;
 pub mod text;
 
 /// The product name shown in the UI and used for the app data folder.

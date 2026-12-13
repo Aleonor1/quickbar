@@ -3,6 +3,8 @@
 
 use std::process::Command;
 
+pub mod power;
+
 /// A command that opens no console window.
 #[cfg(windows)]
 pub fn command(program: &str) -> Command {

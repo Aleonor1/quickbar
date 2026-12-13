@@ -73,9 +73,31 @@ describe("demo backend", () => {
 
   it("finds sample items by every query word, ignoring case and diacritics", async () => {
     const backend = createDemoBackend(now);
-    expect((await backend.search("quit")).map((item) => item.title)).toEqual(["Quit quickbar"]);
-    expect((await backend.search("SCOALA rap")).map((item) => item.title)).toEqual(["Raport Școală.docx"]);
-    expect(await backend.search("nothing matches this")).toEqual([]);
+    const titles = async (query: string) => (await backend.search(query)).map((item) => item.title);
+    expect(await titles("quit")).toEqual(["Quit quickbar", 'Search Google for "quit"']);
+    expect(await titles("SCOALA rap")).toEqual(["Raport Școală.docx", 'Search Google for "SCOALA rap"']);
+    expect(await titles("nothing matches this")).toEqual(['Search Google for "nothing matches this"']);
+  });
+
+  it("ends every non-empty search with a web fallback that carries the text as typed", async () => {
+    const backend = createDemoBackend(now);
+    const last = async (query: string) => (await backend.search(query)).at(-1)!;
+    expect(await last("  Ce mai  Faci & 100%  ")).toEqual({
+      id: "web:search",
+      title: 'Search Google for "Ce mai  Faci & 100%"',
+      subtitle: "www.google.com",
+      kind: "web",
+      icon: null,
+    });
+    expect((await backend.search("restart")).map((item) => item.id)).toEqual(["sys:restart", "web:search"]);
+    expect(await backend.search("")).toEqual([]);
+    expect(await backend.search("   ")).toEqual([]);
+  });
+
+  it("runs the web fallback at once and does not list it as recent", async () => {
+    const backend = createDemoBackend(now);
+    expect(await backend.execute("web:search", false)).toEqual({ status: "done", message: null, keepOpen: false });
+    expect(await backend.search("")).toEqual([]);
   });
 
   it("lists executed items as recent for an empty query, newest first", async () => {

@@ -28,7 +28,14 @@ pub fn perform(
             .map(|()| None)
             .map_err(|e| format!("Could not copy: {e}")),
         Action::Internal { command } => internal(app, state, *command),
-        // Sleep and Empty Recycle Bin need a Windows API adapter (QB-4).
+        Action::System {
+            command: quickbar_core::item::SystemCommand::Sleep,
+        } => platform::power::sleep().map(|()| None),
+        Action::System {
+            command: quickbar_core::item::SystemCommand::EmptyRecycleBin,
+        } => platform::power::empty_recycle_bin().map(|()| None),
+        // The other system commands and the launch and reveal actions have a
+        // command line, handled above.
         _ => Err("Not supported on this system".into()),
     }
 }

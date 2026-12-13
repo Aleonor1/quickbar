@@ -69,6 +69,17 @@ export const DEMO_ENTRIES: DemoEntry[] = [
   entry("cmd:reload", "command", "Reload quickbar settings", "quickbar command"),
 ];
 
+const WEB_SEARCH_ID = "web:search";
+
+/** The web fallback every non-empty query ends with, carrying the text as typed. */
+const webSearch = (typed: string): ResultItem => ({
+  id: WEB_SEARCH_ID,
+  title: `Search Google for "${typed}"`,
+  subtitle: "www.google.com",
+  kind: "web",
+  icon: null,
+});
+
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** A call the demo backend received, for tests and the UI tester. */
@@ -106,12 +117,14 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
       if (!words.length) {
         return recent.map((id) => DEMO_ENTRIES.find((e) => e.item.id === id)!.item);
       }
-      return DEMO_ENTRIES.filter((e) => words.every((w) => fold(e.item.title).includes(w))).map((e) => e.item);
+      const found = DEMO_ENTRIES.filter((e) => words.every((w) => fold(e.item.title).includes(w))).map((e) => e.item);
+      return [...found, webSearch(query.trim())];
     },
     async execute(id, alt) {
       calls.push({ method: "execute", args: [id, alt] });
       const waiting = pending;
       pending = null;
+      if (id === WEB_SEARCH_ID) return { status: "done", message: null, keepOpen: false };
       const found = DEMO_ENTRIES.find((e) => e.item.id === id);
       if (!found) return { status: "error", message: "That result is gone. Search again.", keepOpen: true };
       if (found.error) return { status: "error", message: found.error, keepOpen: true };

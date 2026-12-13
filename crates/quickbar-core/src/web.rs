@@ -2,7 +2,7 @@
 
 use crate::item::{Action, Kind, ResultItem};
 use crate::matcher::{Match, Query, Tier};
-use crate::provider::{Candidate, Provider};
+use crate::provider::{Candidate, Provider, BY_ID};
 
 /// Extensions that make a dotted word a file name, not an address.
 const FILE_EXTENSIONS: [&str; 73] = [
@@ -82,6 +82,18 @@ fn host_of(template: &str) -> &str {
     rest.find(['/', '?', '#']).map_or(rest, |end| &rest[..end])
 }
 
+/// The candidate that opens `url`, an address the user typed.
+fn open_address(url: String, matched: Match) -> Candidate {
+    let item = ResultItem {
+        id: "web:open".into(),
+        title: format!("Open {url}"),
+        subtitle: "Web address".into(),
+        kind: Kind::Web,
+        icon: None,
+    };
+    Candidate::new(item, Action::Open { target: url }, matched)
+}
+
 /// A web search fallback for every query, and the address itself when the
 /// query is one.
 pub struct WebProvider {
@@ -114,18 +126,11 @@ impl Provider for WebProvider {
         // The text as typed: folding would change what the engine searches.
         let text = query.text();
         if let Some(url) = as_url(text) {
-            let item = ResultItem {
-                id: "web:open".into(),
-                title: format!("Open {url}"),
-                subtitle: "Web address".into(),
-                kind: Kind::Web,
-                icon: None,
-            };
             let matched = Match {
                 tier: Tier::Exact,
                 score: 1_000_000_000,
             };
-            out.push(Candidate::new(item, Action::Open { target: url }, matched));
+            out.push(open_address(url, matched));
         }
         let item = ResultItem {
             id: "web:search".into(),
@@ -146,6 +151,15 @@ impl Provider for WebProvider {
             remember: false,
             ..Candidate::new(item, action, matched)
         });
+    }
+
+    /// A typed address lives only in its query, so it is rebuilt from the
+    /// query that picked it; the search fallback is never remembered.
+    fn lookup(&self, id: &str, query: &str) -> Option<Candidate> {
+        if id != "web:open" {
+            return None;
+        }
+        Some(open_address(as_url(query)?, BY_ID))
     }
 }
 
@@ -334,6 +348,18 @@ mod tests {
         assert!(search(&google(), "github")[..]
             .iter()
             .all(|c| c.item.id != "web:open"));
+    }
+
+    #[test]
+    fn finds_a_typed_address_by_its_id_and_query_as_a_search_does() {
+        let found = search(&google(), "github.com").remove(0);
+        let expected = Candidate {
+            matched: BY_ID,
+            ..found
+        };
+        assert_eq!(google().lookup("web:open", "github.com"), Some(expected));
+        assert_eq!(google().lookup("web:open", "ce mai faci"), None);
+        assert_eq!(google().lookup("web:search", "github.com"), None);
     }
 
     #[test]

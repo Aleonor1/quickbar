@@ -269,7 +269,7 @@ impl Provider for AppsProvider {
     }
 
     /// A scan of the ids only: a few hundred apps, no matching.
-    fn lookup(&self, id: &str) -> Option<Candidate> {
+    fn lookup(&self, id: &str, _query: &str) -> Option<Candidate> {
         let index = self.index.read().unwrap();
         let app = index.iter().find(|app| app.item.id == id)?;
         Some(app.candidate(BY_ID))
@@ -603,12 +603,16 @@ mod tests {
                 ..c
             });
             assert_eq!(expected.as_ref().map(|c| c.item.id.as_str()), Some(id));
-            assert_eq!(provider.lookup(id), expected);
+            assert_eq!(provider.lookup(id, &fold(name)), expected);
         }
-        assert!(provider.lookup("app:notepad").unwrap().alt_action.is_some());
-        assert_eq!(provider.lookup("app:paint"), None);
+        assert!(provider
+            .lookup("app:notepad", "note")
+            .unwrap()
+            .alt_action
+            .is_some());
+        assert_eq!(provider.lookup("app:paint", "paint"), None);
         provider.replace(Vec::new());
-        assert_eq!(provider.lookup("app:notepad"), None);
+        assert_eq!(provider.lookup("app:notepad", "note"), None);
     }
 
     #[test]

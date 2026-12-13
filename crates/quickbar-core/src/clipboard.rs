@@ -10,7 +10,7 @@ use std::sync::Mutex;
 
 use crate::item::{Action, InternalCommand, Kind, ResultItem};
 use crate::matcher::{score, Match, Query, Target, Tier};
-use crate::provider::{Candidate, Provider};
+use crate::provider::{Candidate, Provider, BY_ID};
 
 /// The longest text the history keeps, in bytes.
 pub const MAX_TEXT_BYTES: usize = 100 * 1024;
@@ -241,6 +241,20 @@ fn candidate(item: &ClipboardItem, id_key: u64, now: u64, matched: Match) -> Can
     }
 }
 
+/// The quickbar command that empties the history; remembered like any
+/// command.
+fn clear_command(matched: Match) -> Candidate {
+    let shown = ResultItem {
+        id: "cmd:clear-clipboard".into(),
+        title: "Clear clipboard history".into(),
+        subtitle: "quickbar command".into(),
+        kind: Kind::Command,
+        icon: None,
+    };
+    let command = InternalCommand::ClearClipboardHistory;
+    Candidate::new(shown, Action::Internal { command }, matched)
+}
+
 impl Provider for ClipboardProvider {
     fn id(&self) -> &'static str {
         "clipboard"
@@ -251,15 +265,7 @@ impl Provider for ClipboardProvider {
             let clear = Target::new("Clear clipboard history");
             // A fuzzy hit would list the command for "clips".
             if let Some(matched) = score(query, &clear).filter(|m| m.tier > Tier::Fuzzy) {
-                let command = InternalCommand::ClearClipboardHistory;
-                let shown = ResultItem {
-                    id: "cmd:clear-clipboard".into(),
-                    title: "Clear clipboard history".into(),
-                    subtitle: "quickbar command".into(),
-                    kind: Kind::Command,
-                    icon: None,
-                };
-                out.push(Candidate::new(shown, Action::Internal { command }, matched));
+                out.push(clear_command(matched));
             }
             return;
         };
@@ -282,6 +288,11 @@ impl Provider for ClipboardProvider {
                 out.push(candidate(item, self.id_key, now, matched));
             }
         }
+    }
+
+    /// Only the clear command: a copied text is never remembered.
+    fn lookup(&self, id: &str, _query: &str) -> Option<Candidate> {
+        (id == "cmd:clear-clipboard").then(|| clear_command(BY_ID))
     }
 }
 
@@ -720,6 +731,23 @@ mod tests {
             .iter()
             .all(|c| c.item.id != "cmd:clear-clipboard"));
         assert!(search(&provider, "calendar").is_empty());
+    }
+
+    #[test]
+    fn finds_the_clear_command_by_its_id_as_a_search_does() {
+        let (provider, _) = provider(10);
+        provider.push("some text");
+        let found = search(&provider, "clear clipboard").remove(0);
+        let expected = Candidate {
+            matched: BY_ID,
+            ..found
+        };
+        let clear = provider.lookup("cmd:clear-clipboard", "clear clipboard");
+        assert_eq!(clear, Some(expected));
+        // A copied text is not remembered, so it is never looked up.
+        let text = search(&provider, "clip").remove(0).item.id;
+        assert_eq!(provider.lookup(&text, "clip"), None);
+        assert_eq!(provider.lookup("cmd:quit", "quit"), None);
     }
 
     // Criteria 4 and 5, through the engine the shell uses.

@@ -202,26 +202,25 @@ impl Engine {
     }
 
     /// The most-used items a typed query picked, each found again by its id
-    /// without a search; ids no provider has any more are skipped (and kept
-    /// in usage: a Store app can come back).
+    /// and that query without a search; ids no provider has any more are
+    /// skipped (and kept in usage: a Store app can come back).
     fn recent(&self) -> Vec<Candidate> {
         let (wanted, max) = {
             let state = self.state.lock().unwrap();
             let usage = &state.usage;
-            let wanted: Vec<String> = usage
+            let wanted: Vec<(String, String)> = usage
                 .most_used(usage.latest())
                 .into_iter()
-                .filter(|id| usage.best_query(id).is_some())
-                .map(String::from)
+                .filter_map(|id| Some((id.to_string(), usage.best_query(id)?.to_string())))
                 .collect();
             (wanted, state.settings.max_results)
         };
         let mut recent = Vec::new();
-        for id in wanted {
+        for (id, query) in wanted {
             if recent.len() == max {
                 break;
             }
-            recent.extend(self.providers.iter().find_map(|p| p.lookup(&id)));
+            recent.extend(self.providers.iter().find_map(|p| p.lookup(&id, &query)));
         }
         recent
     }
@@ -278,7 +277,7 @@ mod tests {
             }
         }
 
-        fn lookup(&self, id: &str) -> Option<Candidate> {
+        fn lookup(&self, id: &str, _query: &str) -> Option<Candidate> {
             self.0.iter().find(|c| c.item.id == id).cloned()
         }
     }
@@ -300,8 +299,8 @@ mod tests {
             self.titles.search(query, out);
         }
 
-        fn lookup(&self, id: &str) -> Option<Candidate> {
-            self.titles.lookup(id)
+        fn lookup(&self, id: &str, query: &str) -> Option<Candidate> {
+            self.titles.lookup(id, query)
         }
     }
 

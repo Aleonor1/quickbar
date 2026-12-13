@@ -130,7 +130,7 @@ impl Provider for SystemProvider {
         }
     }
 
-    fn lookup(&self, id: &str) -> Option<Candidate> {
+    fn lookup(&self, id: &str, _query: &str) -> Option<Candidate> {
         let entry = self.entries.iter().find(|e| e.item.id == id)?;
         Some(entry.candidate(BY_ID))
     }
@@ -193,11 +193,15 @@ mod tests {
                 ..c
             });
             assert!(expected.is_some(), "{id}");
-            assert_eq!(provider.lookup(id), expected, "{id}");
+            assert_eq!(provider.lookup(id, title), expected, "{id}");
         }
-        assert!(provider.lookup("sys:restart").unwrap().confirm.is_some());
-        assert_eq!(provider.lookup("sys:nope"), None);
-        assert_eq!(provider.lookup("cmd:quit"), None);
+        assert!(provider
+            .lookup("sys:restart", "restart")
+            .unwrap()
+            .confirm
+            .is_some());
+        assert_eq!(provider.lookup("sys:nope", "nope"), None);
+        assert_eq!(provider.lookup("cmd:quit", "quit"), None);
     }
 
     #[test]

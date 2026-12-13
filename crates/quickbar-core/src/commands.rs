@@ -60,7 +60,7 @@ impl Provider for CommandsProvider {
         }
     }
 
-    fn lookup(&self, id: &str) -> Option<Candidate> {
+    fn lookup(&self, id: &str, _query: &str) -> Option<Candidate> {
         let (_, item, action) = self.commands.iter().find(|(_, item, _)| item.id == id)?;
         Some(Candidate::new(item.clone(), action.clone(), BY_ID))
     }
@@ -120,10 +120,10 @@ mod tests {
                 ..c
             });
             assert!(expected.is_some());
-            assert_eq!(provider.lookup(id), expected);
+            assert_eq!(provider.lookup(id, "quickbar"), expected);
         }
-        assert_eq!(provider.lookup("cmd:nope"), None);
-        assert_eq!(provider.lookup("sys:lock"), None);
+        assert_eq!(provider.lookup("cmd:nope", "nope"), None);
+        assert_eq!(provider.lookup("sys:lock", "lock"), None);
     }
 
     #[test]

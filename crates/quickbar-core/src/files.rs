@@ -459,7 +459,7 @@ impl Provider for FileProvider {
     }
 
     /// By path in the index, not a scan.
-    fn lookup(&self, id: &str) -> Option<Candidate> {
+    fn lookup(&self, id: &str, _query: &str) -> Option<Candidate> {
         let path = Path::new(id.strip_prefix("file:")?);
         let index = self.index.read().unwrap();
         let slot = index.slots.get(path)?;
@@ -774,11 +774,11 @@ mod tests {
                 matched: BY_ID,
                 ..found
             };
-            assert_eq!(provider.lookup(&id), Some(expected));
+            assert_eq!(provider.lookup(&id, name), Some(expected));
         }
         let gone = format!("file:{}", root.join("Gone.txt").to_string_lossy());
-        assert_eq!(provider.lookup(&gone), None);
-        assert_eq!(provider.lookup("app:roadmap"), None);
+        assert_eq!(provider.lookup(&gone, "gone"), None);
+        assert_eq!(provider.lookup("app:roadmap", "roadmap"), None);
     }
 
     #[test]

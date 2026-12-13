@@ -1,7 +1,7 @@
 ---
 id: QB-9
 title: End-to-end specs for journeys J1 to J3
-status: To Do
+status: Done
 effort: SMALL
 epic: EPIC-1
 depends_on: [QB-2, QB-3, QB-5]
@@ -35,3 +35,10 @@ Add one Playwright spec per missing journey against the demo backend, so a later
 ## Hand-over
 
 (None)
+
+## Delivery log
+
+- 2026-12-13 impl-QB-9: In Progress; branch story/QB-9-journey-e2e-specs from epic/EPIC-1-quickbar-v1 at a8055e4.
+- 2026-12-13 impl-QB-9: In Review; local pull request #10 opened against epic/EPIC-1-quickbar-v1 (require review), head f5c6a73 plus this status commit. Routine write under the standing approval from Aleonor1.
+- 2026-12-13 review-QB-9: PASS on 9c35010 (fast track, criteria 1 to 5 verified; one local break re-run red; hygiene PASS; 48 passed). Noted an existing harness race on back-to-back Playwright runs (playwright.config.ts webServer), filed as QB-14; Minor optional: J1 second-Enter check right after a passing poll.
+- 2026-12-13 coordinator: merged into epic/EPIC-1-quickbar-v1 as 86c4768 (PR #10, review PASS on 9c35010; coverage gate re-run PASS, no source lines changed). Done.

@@ -225,16 +225,17 @@ mod tests {
             .into_iter()
             .map(|c| (c.item.id, c.action))
             .collect();
-        let command = |id: &str| match &actions.iter().find(|(i, _)| i == id).unwrap().1 {
-            Action::System { command } => *command,
-            other => panic!("{other:?}"),
+        let action = |id: &str, command| {
+            let found = &actions.iter().find(|(i, _)| i == id).unwrap().1;
+            assert_eq!(found, &Action::System { command }, "{id}");
         };
-        assert_eq!(command("sys:lock"), SystemCommand::Lock);
-        assert_eq!(command("sys:sleep"), SystemCommand::Sleep);
-        assert_eq!(command("sys:restart"), SystemCommand::Restart);
-        assert_eq!(command("sys:shutdown"), SystemCommand::ShutDown);
-        assert_eq!(command("sys:signout"), SystemCommand::SignOut);
-        assert_eq!(command("sys:recyclebin"), SystemCommand::EmptyRecycleBin);
+        action("sys:lock", SystemCommand::Lock);
+        action("sys:sleep", SystemCommand::Sleep);
+        action("sys:restart", SystemCommand::Restart);
+        action("sys:shutdown", SystemCommand::ShutDown);
+        action("sys:signout", SystemCommand::SignOut);
+        action("sys:recyclebin", SystemCommand::EmptyRecycleBin);
+        assert_eq!(SystemProvider::default().id(), "system");
     }
 
     #[test]
@@ -247,10 +248,16 @@ mod tests {
                 message: "Press Enter again to restart".into()
             }
         );
-        let Outcome::Run { action, hide } = engine.execute("sys:restart", false, 104) else {
-            panic!("the second Enter runs");
+        let action = Action::System {
+            command: SystemCommand::Restart,
         };
-        assert!(hide);
+        assert_eq!(
+            engine.execute("sys:restart", false, 104),
+            Outcome::Run {
+                action: action.clone(),
+                hide: true
+            }
+        );
         assert_eq!(
             command_for(&action),
             Some(CommandLine {
@@ -275,9 +282,16 @@ mod tests {
     fn lock_runs_at_once() {
         let engine = engine();
         engine.search("lock");
-        let Outcome::Run { action, .. } = engine.execute("sys:lock", false, 100) else {
-            panic!("lock does not ask");
+        let action = Action::System {
+            command: SystemCommand::Lock,
         };
+        assert_eq!(
+            engine.execute("sys:lock", false, 100),
+            Outcome::Run {
+                action: action.clone(),
+                hide: true
+            }
+        );
         assert_eq!(
             command_for(&action),
             Some(CommandLine {

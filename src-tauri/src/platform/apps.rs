@@ -92,7 +92,8 @@ fn run_with_timeout(
             Ok(None) if Instant::now() >= deadline => {
                 let _ = child.kill();
                 let _ = child.wait();
-                let _ = reader.join();
+                // Not joined: a grandchild may hold the pipe open, and the
+                // reader ends on its own when the pipe closes.
                 return Err(format!("timed out after {timeout:?}"));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(50)),

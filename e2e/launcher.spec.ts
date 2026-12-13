@@ -190,7 +190,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 test("a double or held Enter on a confirm item asks once and runs nothing", async ({ page }) => {
   const search = await open(page);
   await search.fill("restart");
-  await expect(page.getByRole("option")).toHaveCount(1);
+  await expect(page.getByRole("option")).toHaveCount(2);
   // Two presses in one task: the second arrives while the first is in flight.
   await search.evaluate((input) => {
     for (let i = 0; i < 2; i++) {

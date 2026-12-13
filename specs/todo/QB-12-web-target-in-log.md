@@ -1,7 +1,7 @@
 ---
 id: QB-12
 title: A failed web search or address writes the typed text to the log
-status: To Do
+status: In Progress
 type: bug
 severity: P3
 effort: SMALL

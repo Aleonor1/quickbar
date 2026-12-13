@@ -340,7 +340,7 @@ impl Provider for FileProvider {
                 Some((Match { tier, score }, &slot.entry))
             })
             .collect();
-        found.sort_by(|a, b| (b.0.tier, b.0.score).cmp(&(a.0.tier, a.0.score)));
+        found.sort_by_key(|f| std::cmp::Reverse((f.0.tier, f.0.score)));
         found.truncate(MAX_CANDIDATES);
         out.extend(found.into_iter().map(|(m, entry)| self.candidate(entry, m)));
     }
@@ -801,13 +801,13 @@ mod tests {
     #[test]
     fn the_week_boundary_counts_as_recent_and_a_future_date_does_too() {
         let root = temp_dir("files-rank-edge");
-        set_modified(&touch(&root, "zz/report.txt"), NOW - RECENT_SECS);
+        set_modified(&touch(&root, "zzzz/report.txt"), NOW - RECENT_SECS);
         set_modified(&touch(&root, "a/report.txt"), NOW - RECENT_SECS - 1);
-        set_modified(&touch(&root, "mm/report.txt"), NOW + DAY);
+        set_modified(&touch(&root, "m/report.txt"), NOW + DAY);
         let sep = MAIN_SEPARATOR;
         assert_eq!(
             ranked_subtitles(&root, "report"),
-            [format!("{sep}mm"), format!("{sep}zz"), format!("{sep}a")]
+            [format!("{sep}m"), format!("{sep}zzzz"), format!("{sep}a")]
         );
     }
 

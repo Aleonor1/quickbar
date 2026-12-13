@@ -1,7 +1,7 @@
 ---
 id: QB-5
 title: File index
-status: In Review
+status: Done
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-1]
@@ -56,3 +56,6 @@ As a user, I type part of a file's name, with or without diacritics, and open it
 - 2026-12-13 review-QB-5: PASS on ec08965 (round 1 REVISE on a8cad1d, R1 to R3 Major fixed, verified by probes and 10 of 10 mutants red). Minor R8: a folder removed and re-created in one batch loses its contents from the index. Windows-only behaviour NOT VERIFIABLE here (manual-test QB-5 rows 1 to 10).
 - 2026-12-13 impl-QB-5: R8 fixed: a batch's later changes are prepared knowing the folders its earlier steps remove, so a folder removed and created again is scanned again (test written first, red, then green; standing approval from Aleonor1 covers this routine write).
 - 2026-12-13 impl-QB-5: synced with the epic at e894f9d (QB-1 to QB-4, QB-6, QB-7); gates re-run on the merged head (standing approval from Aleonor1 covers this routine write).
+- 2026-12-13 qa-QB-5: PASS on d8cc2fa. Delta since ec08965 is the R8 fix only (mutant red, 37 core and 9 shell files tests green); Windows-only behaviour NOT VERIFIABLE here (manual-test rows 1 to 10).
+- 2026-12-13 review-QB-5: PASS on d8cc2fa (R8 batch fix proven by repro and mutants, epic e894f9d merge clean, Windows clippy and hygiene green); Minor R9 optional test gap (a path below a folder removed earlier in the batch); Windows-only behaviour NOT VERIFIABLE here.
+- 2026-12-13 coordinator: merged into epic/EPIC-1-quickbar-v1 as e29f428 (PR #7, qa and review PASS on d8cc2fa; coverage gate re-run PASS, diff lines 752/752). Done.

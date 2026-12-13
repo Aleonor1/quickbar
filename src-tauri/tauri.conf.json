@@ -15,7 +15,7 @@
         "label": "main",
         "title": "quickbar",
         "width": 720,
-        "height": 84,
+        "height": 150,
         "resizable": false,
         "decorations": false,
         "transparent": true,

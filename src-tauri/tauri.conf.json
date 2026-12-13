@@ -15,12 +15,13 @@
         "label": "main",
         "title": "quickbar",
         "width": 720,
-        "height": 480,
+        "height": 150,
         "resizable": false,
         "decorations": false,
         "transparent": true,
-        "center": true,
-        "visible": true
+        "visible": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true
       }
     ],
     "security": {

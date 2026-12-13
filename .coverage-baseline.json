@@ -1,4 +1,5 @@
 {
+  "branches": 100.0,
   "functions": 100.0,
   "lines": 100.0,
   "target": 95.0

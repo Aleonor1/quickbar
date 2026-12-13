@@ -1,0 +1,107 @@
+//! What a result is and what running it does. These types cross the IPC
+//! boundary, so their JSON shape is the contract with `ui/src/ipc.ts`.
+
+use serde::Serialize;
+
+/// The kind of a result; the UI picks a glyph from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    App,
+    File,
+    Folder,
+    Calculator,
+    Web,
+    System,
+    Clipboard,
+    Command,
+}
+
+/// One row of the result list, as the UI renders it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultItem {
+    pub id: String,
+    pub title: String,
+    pub subtitle: String,
+    pub kind: Kind,
+    pub icon: Option<String>,
+}
+
+/// What running a result does. The shell performs it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Action {
+    Launch { program: String, args: Vec<String> },
+    Open { target: String },
+    Reveal { path: String },
+    CopyText { text: String },
+    System { command: SystemCommand },
+    Internal { command: InternalCommand },
+}
+
+/// Commands that act on the operating system session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SystemCommand {
+    Lock,
+    Sleep,
+    Restart,
+    ShutDown,
+    SignOut,
+    EmptyRecycleBin,
+}
+
+/// Commands that act on quickbar itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InternalCommand {
+    Quit,
+    OpenSettings,
+    ReloadSettings,
+    ClearClipboardHistory,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_result_item_serializes_in_the_shape_the_ui_reads() {
+        let item = ResultItem {
+            id: "cmd:quit".into(),
+            title: "Quit quickbar".into(),
+            subtitle: "quickbar".into(),
+            kind: Kind::Command,
+            icon: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&item).unwrap(),
+            json!({"id": "cmd:quit", "title": "Quit quickbar", "subtitle": "quickbar", "kind": "command", "icon": null})
+        );
+    }
+
+    #[test]
+    fn actions_serialize_with_a_type_tag() {
+        let action = Action::System {
+            command: SystemCommand::ShutDown,
+        };
+        assert_eq!(
+            serde_json::to_value(&action).unwrap(),
+            json!({"type": "system", "command": "shutDown"})
+        );
+        let action = Action::CopyText { text: "87".into() };
+        assert_eq!(
+            serde_json::to_value(&action).unwrap(),
+            json!({"type": "copyText", "text": "87"})
+        );
+        let action = Action::Internal {
+            command: InternalCommand::ClearClipboardHistory,
+        };
+        assert_eq!(
+            serde_json::to_value(&action).unwrap(),
+            json!({"type": "internal", "command": "clearClipboardHistory"})
+        );
+    }
+}

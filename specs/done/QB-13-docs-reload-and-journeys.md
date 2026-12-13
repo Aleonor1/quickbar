@@ -1,7 +1,7 @@
 ---
 id: QB-13
 title: README over-promises settings reload; the Windows checklist has no epic journeys
-status: To Do
+status: Done
 type: bug
 severity: P3
 effort: SMALL
@@ -45,3 +45,10 @@ Each story documented its own behaviour; no story owned the cross-story view (wh
 ## Hand-over
 
 (None)
+
+## Delivery log
+
+- 2026-12-13 impl-QB-13: pull request 14 opened against epic/EPIC-1-quickbar-v1, gates green, status In Review.
+- 2026-12-13 qa-QB-13: PASS on eca7c02 and again on 2332e37 (README key list matches the reload path in executor.rs, window.rs, hotkey.rs; EPIC-1 journeys section J1 to J8, J1b, L1, L2 follows the design; docs only).
+- 2026-12-13 review-QB-13: PASS on eca7c02 with 3 Minor (J5 order, J1b one-session step, README footer sentence), fixed in 2332e37 and re-confirmed PASS.
+- 2026-12-13 coordinator: merged into epic/EPIC-1-quickbar-v1 as f577af6 (PR #14, qa and review PASS on 2332e37; coverage gate re-run PASS, no source lines changed). Done.

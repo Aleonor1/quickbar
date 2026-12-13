@@ -1,7 +1,7 @@
 ---
 id: QB-12
 title: A failed web search or address writes the typed text to the log
-status: In Progress
+status: In Review
 type: bug
 severity: P3
 effort: SMALL
@@ -45,3 +45,7 @@ Observed: when opening a `web:search` or `web:open` result fails (no default bro
 ## Hand-over
 
 (None)
+
+## Delivery log
+
+- 2026-12-13 impl-QB-12: In Review, local pull request #13 (`story/QB-12-web-target-in-log` into `epic/EPIC-1-quickbar-v1`), gates green; epic 0603f8f merged in (standing approval from Aleonor1 covers this routine write).

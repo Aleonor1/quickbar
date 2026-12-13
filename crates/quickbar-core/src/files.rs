@@ -21,10 +21,12 @@ pub const MAX_DEPTH: usize = 12;
 /// A file modified within this many seconds gets the recency bonus (7 days).
 pub const RECENT_SECS: u64 = 7 * 24 * 60 * 60;
 /// The most candidates one search hands to the engine, which applies learned
-/// picks and frecency to them. A query with more newer matches than this can
-/// still drop a file the user picked before (an accepted v1 trade-off).
+/// picks and frecency to them. A file the user picked before can still be
+/// dropped when more than this many matches rank before it in the provider's
+/// order: a better match, or an equal match that is recent or has a shorter
+/// path (an accepted v1 trade-off).
 const MAX_CANDIDATES: usize = 1000;
-/// Added to the score of a recently modified file: above any path length term.
+/// Added to the order of a recently modified file: above any path length term.
 const RECENT_BONUS: u32 = 1_000_000_000;
 /// Path lengths above this count as equally long.
 const PATH_ROOM: u32 = 1_000_000;
@@ -425,44 +427,51 @@ impl Provider for FileProvider {
         "files"
     }
 
-    /// Within a tier a file modified in the last 7 days comes first, then the
-    /// shorter path. The match score is replaced by that order, so the
-    /// engine's own tie-breaks (frecency first) apply around it. Only the best
-    /// `MAX_CANDIDATES` are handed over: a one-letter query matches nearly
-    /// every file.
+    /// Hands over the matcher's score, so a file ranks against other
+    /// providers' results by match like any result. Between files with the
+    /// same tier and score, one modified in the last 7 days comes first, then
+    /// the shorter path (`Candidate::order`). Only the best `MAX_CANDIDATES`
+    /// in that order are handed over: a one-letter query matches nearly every
+    /// file.
     fn search(&self, query: &Query, out: &mut Vec<Candidate>) {
         let now = (self.clock)();
         let index = self.index.read().unwrap();
-        let mut found: Vec<(Match, &FileEntry)> = index
+        let mut found: Vec<(Match, u32, &FileEntry)> = index
             .slots
             .iter()
             .filter_map(|slot| {
-                let tier = score(query, &slot.target)?.tier;
+                let matched = score(query, &slot.target)?;
                 let recent = now.saturating_sub(slot.entry.modified) <= RECENT_SECS;
                 let bonus = if recent { RECENT_BONUS } else { 0 };
                 let len = slot.entry.path.as_os_str().len().min(PATH_ROOM as usize) as u32;
-                let score = bonus + PATH_ROOM - len;
-                Some((Match { tier, score }, &slot.entry))
+                Some((matched, bonus + PATH_ROOM - len, &slot.entry))
             })
             .collect();
-        let best_first = |a: &(Match, &FileEntry), b: &(Match, &FileEntry)| {
-            (b.0.tier, b.0.score).cmp(&(a.0.tier, a.0.score))
+        let best_first = |a: &(Match, u32, &FileEntry), b: &(Match, u32, &FileEntry)| {
+            (b.0.tier, b.0.score, b.1).cmp(&(a.0.tier, a.0.score, a.1))
         };
         if found.len() > MAX_CANDIDATES {
             found.select_nth_unstable_by(MAX_CANDIDATES - 1, best_first);
             found.truncate(MAX_CANDIDATES);
         }
         found.sort_by(best_first);
-        out.extend(found.into_iter().map(|(m, entry)| self.candidate(entry, m)));
+        out.extend(found.into_iter().map(|(matched, order, entry)| Candidate {
+            order,
+            ..self.candidate(entry, matched)
+        }));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::apps::{AppEntry, AppLaunch, AppSource, AppsProvider};
+    use crate::clipboard::ClipboardProvider;
+    use crate::commands::CommandsProvider;
     use crate::engine::{Engine, Outcome};
     use crate::os::{command_for, CommandLine};
     use crate::settings::Settings;
+    use crate::system::SystemProvider;
     use crate::tests::temp_dir;
     use std::collections::BTreeSet;
     use std::fs::File;
@@ -945,6 +954,137 @@ mod tests {
         let engine = engine_over(build(&root, 100));
         let found: Vec<String> = engine.search("rep").into_iter().map(|r| r.title).collect();
         assert_eq!(found, ["report.txt", "my report.txt"]);
+    }
+
+    /// The engine over the apps provider with `apps` and the file provider
+    /// over `root`, as the shell builds it.
+    fn engine_with_apps(root: &Path, apps: &[&str]) -> Engine {
+        let provider = AppsProvider::new();
+        provider.replace(
+            apps.iter()
+                .map(|name| AppEntry {
+                    id: format!("app:{}", name.to_lowercase()),
+                    name: name.to_string(),
+                    launch: AppLaunch::Shortcut(PathBuf::from(format!("{name}.lnk"))),
+                    source: AppSource::Shortcut,
+                })
+                .collect(),
+        );
+        let mut engine = engine_over(build(root, 100));
+        engine.add_provider(Box::new(provider));
+        engine
+    }
+
+    #[test]
+    fn before_any_use_an_app_ranks_above_a_recent_file_that_matches_less_well() {
+        let root = temp_dir("files-vs-apps");
+        for name in ["notes.txt", "ZoomInstaller.exe", "DiscordSetup.exe"] {
+            set_modified(&touch(&root, name), NOW - DAY);
+        }
+        let engine = engine_with_apps(&root, &["Notepad", "Zoom", "Discord"]);
+        let found: Vec<Vec<String>> = ["note", "zo", "disc"]
+            .into_iter()
+            .map(|query| engine.search(query).into_iter().map(|r| r.title).collect())
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ["Notepad", "notes.txt"],
+                ["Zoom", "ZoomInstaller.exe"],
+                ["Discord", "DiscordSetup.exe"]
+            ]
+        );
+    }
+
+    /// Each provider's result sits between a better and a worse matching file
+    /// of the same tier, so a score raised or lowered by any provider shows.
+    #[test]
+    fn a_file_and_a_same_tier_result_of_every_other_provider_rank_by_match() {
+        let root = temp_dir("files-vs-providers");
+        let expected = [
+            ("note", ["notes", "Notepad", "notepad notes.txt"]),
+            (
+                "quit",
+                ["quit.sh", "Quit quickbar", "quit quickbar log.txt"],
+            ),
+            ("rest", ["rest.c", "Restart", "restart log.txt"]),
+            (
+                "clear",
+                [
+                    "clear.txt",
+                    "Clear clipboard history",
+                    "clear clipboard history log.txt",
+                ],
+            ),
+        ];
+        for (_, [better, _, worse]) in expected {
+            for name in [better, worse] {
+                set_modified(&touch(&root, name), NOW - 30 * DAY);
+            }
+        }
+        let mut engine = engine_with_apps(&root, &["Notepad"]);
+        engine.add_provider(Box::new(CommandsProvider::new()));
+        engine.add_provider(Box::new(SystemProvider::new()));
+        engine.add_provider(Box::new(ClipboardProvider::new(50, Box::new(|| NOW))));
+        for (query, titles) in expected {
+            let found: Vec<String> = engine
+                .search(query)
+                .into_iter()
+                .take(3)
+                .map(|r| r.title)
+                .collect();
+            assert_eq!(found, titles, "query {query:?}");
+        }
+    }
+
+    #[test]
+    fn between_files_with_the_same_tier_and_score_recency_then_path_length_win_over_the_name() {
+        let root = temp_dir("files-rank-same-score");
+        set_modified(&touch(&root, "long-folder/report-a.txt"), NOW - DAY);
+        set_modified(&touch(&root, "b/report-c.txt"), NOW - DAY);
+        set_modified(&touch(&root, "a/report-b.txt"), NOW - 30 * DAY);
+        let query = Query::new("report");
+        let provider = provider_with(build(&root, 100), None);
+        for found in search(&provider, "report") {
+            let target = Target::new(&found.item.title);
+            assert_eq!(Some(found.matched), score(&query, &target));
+        }
+        let engine = engine_over(build(&root, 100));
+        let found: Vec<String> = engine
+            .search("report")
+            .into_iter()
+            .map(|r| r.title)
+            .collect();
+        assert_eq!(found, ["report-c.txt", "report-a.txt", "report-b.txt"]);
+    }
+
+    #[test]
+    fn the_handed_over_candidates_are_the_best_matches_before_the_most_recent() {
+        let root = temp_dir("files-cap-match");
+        for n in 0..MAX_CANDIDATES {
+            set_modified(&touch(&root, &format!("f{n}/notes.txt")), NOW - DAY);
+        }
+        set_modified(&touch(&root, "old/note.txt"), NOW - 40 * DAY);
+        let provider = provider_with(build(&root, 10_000), None);
+        let found = search(&provider, "note");
+        assert_eq!(found.len(), MAX_CANDIDATES);
+        assert_eq!(found[0].item.title, "note.txt");
+    }
+
+    #[test]
+    fn a_file_used_before_ranks_above_an_unused_app_of_the_same_tier() {
+        let root = temp_dir("files-used-vs-app");
+        let notes = touch(&root, "notes.txt");
+        set_modified(&notes, NOW - 30 * DAY);
+        let engine = engine_with_apps(&root, &["Notepad"]);
+        let id = format!("file:{}", notes.display());
+        assert_eq!(ids_of(&engine, "notes"), [id.as_str()]);
+        engine.execute(&id, false, NOW);
+        assert_eq!(ids_of(&engine, "note"), [id.as_str(), "app:notepad"]);
+    }
+
+    fn ids_of(engine: &Engine, text: &str) -> Vec<String> {
+        engine.search(text).into_iter().map(|r| r.id).collect()
     }
 
     #[test]

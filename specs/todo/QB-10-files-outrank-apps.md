@@ -1,7 +1,7 @@
 ---
 id: QB-10
 title: A recently changed file outranks the app with the same name
-status: To Do
+status: In Review
 type: bug
 severity: P1
 effort: SMALL
@@ -48,3 +48,9 @@ Behaviour change, decided under the standing approval: QB-5 criterion 5 ("of two
 ## Hand-over
 
 (None)
+
+## Delivery log
+
+- 2026-12-13 impl-QB-10: In Progress on branch `story/QB-10-files-outrank-apps` from `epic/EPIC-1-quickbar-v1` at 56485a7 (standing approval from Aleonor1 covers the routine writes).
+- 2026-12-13 impl-QB-10: In Review, local pull request #12 opened against `epic/EPIC-1-quickbar-v1` (requires qa, review), gates and the test quality gate green on 0da61d0; open question on AC3 for the clipboard history items in the pull request (standing approval from Aleonor1 covers this routine write).
+- 2026-12-13 impl-QB-10: round 1 (QA and review PASS at bd74298) answered in one push: review thread 1 fixed (every provider leg of the AC3 test now sits between a better and a worse matching file), QA M2 `MAX_CANDIDATES` doc reworded, epic 7ffae46 merged (standing approval from Aleonor1 covers this routine write).

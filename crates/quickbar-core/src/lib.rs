@@ -16,7 +16,9 @@ pub mod os;
 pub mod provider;
 pub mod settings;
 pub mod shell;
+pub mod system;
 pub mod text;
+pub mod web;
 
 /// The product name shown in the UI and used for the app data folder.
 pub const APP_NAME: &str = "quickbar";

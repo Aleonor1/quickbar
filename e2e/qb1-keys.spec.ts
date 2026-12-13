@@ -27,7 +27,7 @@ test("fast typing ends with the list for the last query", async ({ page }) => {
   const search = await open(page);
   await search.pressSequentially("visual stud", { delay: 0 });
   await expect(search).toHaveValue("visual stud");
-  await expect(page.getByRole("option")).toHaveCount(1);
+  await expect(page.getByRole("option")).toHaveCount(2);
   await expect(page.getByRole("option", { name: /Visual Studio Code/ })).toHaveAttribute("aria-selected", "true");
 });
 

@@ -29,7 +29,24 @@ pub fn perform(
             .map(|()| None)
             .map_err(|e| format!("Could not copy: {e}")),
         Action::Internal { command } => internal(app, state, *command),
-        // Sleep and Empty Recycle Bin need a Windows API adapter (QB-4).
+        // Sleeping returns only after the PC wakes, so it runs after a short
+        // delay on its own thread: the bar hides first and is gone at wake.
+        Action::System {
+            command: quickbar_core::item::SystemCommand::Sleep,
+        } => {
+            std::thread::spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                if let Err(e) = platform::power::sleep() {
+                    log::error!("{e}");
+                }
+            });
+            Ok(None)
+        }
+        Action::System {
+            command: quickbar_core::item::SystemCommand::EmptyRecycleBin,
+        } => platform::power::empty_recycle_bin().map(|()| None),
+        // The other system commands and the launch and reveal actions have a
+        // command line, handled above.
         _ => Err("Not supported on this system".into()),
     }
 }

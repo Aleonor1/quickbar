@@ -1,7 +1,7 @@
 ---
 id: QB-11
 title: The empty bar re-runs every provider per recent item on the main thread
-status: To Do
+status: In Progress
 type: bug
 severity: P1
 effort: MEDIUM

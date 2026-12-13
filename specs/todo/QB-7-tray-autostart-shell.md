@@ -1,7 +1,7 @@
 ---
 id: QB-7
 title: Tray, launch at login, single instance, window effects
-status: Ready
+status: In Progress
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-1]

@@ -1,7 +1,7 @@
 ---
 id: QB-3
 title: Calculator
-status: In Progress
+status: In Review
 effort: SMALL
 epic: EPIC-1
 depends_on: [QB-1]
@@ -41,3 +41,7 @@ As a user, I type "12*7+3" and see "= 87" immediately, and Enter puts 87 on my c
 4. `format`: 87.0 -> "87"; 2.5 -> "2.5"; 1/3 -> "0.333333333333"; 1e20 -> "1e20"; -0.0 -> "0".
 5. Through the engine, "12*7+3" returns the calculator result first, above an app match; executing it returns `CopyText { text: "87" }` and does not record usage.
 6. Gates and test quality gate green.
+
+## Delivery log
+
+- impl-QB-3: pull request #4 opened against epic/EPIC-1-quickbar-v1, all gates green on 8d4aace; status In Review (routine write under the standing approval).

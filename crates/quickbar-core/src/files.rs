@@ -484,9 +484,12 @@ mod tests {
         build_index(&roots, &excludes(), max_entries, MAX_DEPTH, never_hidden())
     }
 
-    /// Writes a file (and its folders) under `root`.
+    /// Writes a file (and its folders) under `root`. `relative` is `/`-separated;
+    /// the path is built one component at a time so it is native on every OS.
     fn touch(root: &Path, relative: &str) -> PathBuf {
-        let path = root.join(relative);
+        let path = relative
+            .split('/')
+            .fold(root.to_path_buf(), |p, c| p.join(c));
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, "x").unwrap();
         path

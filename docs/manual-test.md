@@ -41,6 +41,29 @@ Files and folders under Desktop, Documents, and Downloads (or `fileRoots`). The 
 | 9 | Copy 200 files into `Documents\Bulk` at once, then search for one of them. | It is listed within 2 seconds and the bar never freezes while the copy runs. |
 | 10 | Set `fileRoots` to a single folder in `settings.json` and restart quickbar. | Only entries under that folder are listed; Desktop files are not. Set `fileRoots` back to `[]`. |
 
+## QB-7 Tray, launch at login, single instance, window effects
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Start quickbar and look at the notification area (open the hidden icons if needed). | A quickbar icon is there. Hovering it shows "quickbar (Alt+Space)". |
+| 2 | Left-click the tray icon. | The bar appears, focused, as with Alt+Space. |
+| 3 | Right-click the tray icon. | The menu lists "Open quickbar", "Launch at login" (checked by default), "Open settings", and "Quit". |
+| 4 | Choose "Open quickbar". | The bar appears. |
+| 5 | Choose "Open settings". | `settings.json` opens in the default editor. |
+| 6 | Start `quickbar.exe` a second time while the first runs. | The existing bar appears and no second process or tray icon is created (Task Manager shows one quickbar). |
+| 7 | With the bar hidden, start `quickbar.exe` again. | The bar appears; still one process. |
+| 8 | Open Task Manager, Startup apps. | quickbar is listed and enabled while "Launch at login" is checked. |
+| 9 | Uncheck "Launch at login" in the tray menu. | quickbar is gone from Startup apps (or shown as disabled or absent in the registry key `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`); `settings.json` has `"launchAtLogin": false` and every other key is unchanged, custom keys included. |
+| 10 | Check it again, then sign out and back in. | quickbar starts on its own and the tray icon is there; `settings.json` has `"launchAtLogin": true`. |
+| 11 | Set `"launchAtLogin": false` by hand, quit and start quickbar. | The tray item is unchecked and quickbar is not in Startup apps. Set it back to `true`. |
+| 12 | Press Alt+Space on Windows 11. | The bar shows the Mica backdrop (the wallpaper tint shows through the panel). |
+| 13 | Press Alt+Space on Windows 10 (1809 or later). | The bar shows the acrylic blur behind a translucent panel. |
+| 14 | Hold another program's use of Alt+Space (for example start a second tool that registers it), then start quickbar. | A balloon says "Alt+Space is in use by another app. Change it in settings."; the log has a warning; the tray menu still works and "Quit" exits. |
+| 15 | In the conflict case of row 14, hover the tray icon. | The tooltip reads "quickbar (Alt+Space)" (the configured hotkey), never "quickbar ()". |
+| 16 | Set `"hotkey": "Ctrl+Nope"`, quit and start quickbar. | The balloon says "Ctrl+Nope is not a valid hotkey. Change it in settings." (not "in use"); the bar still opens with Alt+Space; the tooltip reads "quickbar (Alt+Space)". |
+| 17 | Set `"hotkey": "Ctrl+Alt+Q"`, type `reload` in the bar and run it, then hover the tray icon. | The tooltip reads "quickbar (Ctrl+Alt+Q)". Set it back to `Alt+Space` and reload. |
+| 18 | Choose "Quit" from the tray menu. | quickbar exits and no process is left; the tray icon disappears. |
+
 ## QB-3 Calculator
 
 | # | Step | Expected |

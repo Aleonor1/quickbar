@@ -4,6 +4,7 @@
 use std::process::Command;
 
 pub mod files;
+pub mod shell;
 
 /// A command that opens no console window.
 #[cfg(windows)]

@@ -15,6 +15,7 @@ pub mod matcher;
 pub mod os;
 pub mod provider;
 pub mod settings;
+pub mod shell;
 pub mod text;
 
 /// The product name shown in the UI and used for the app data folder.

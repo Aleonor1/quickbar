@@ -2,7 +2,7 @@
 //! watches the roots and applies the changes in batches. What is indexed and
 //! how it ranks is decided in `quickbar_core::files`.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 use std::thread;
@@ -183,6 +183,7 @@ mod tests {
     use notify::event::{AccessKind, CreateKind, DataChange, RemoveKind};
     use quickbar_core::matcher::Query;
     use quickbar_core::provider::Provider;
+    use std::path::Path;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn event(kind: EventKind, paths: &[&str]) -> notify::Result<Event> {

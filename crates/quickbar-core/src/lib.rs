@@ -6,6 +6,7 @@
 
 pub mod commands;
 pub mod engine;
+pub mod files;
 pub mod frecency;
 pub mod item;
 pub mod matcher;

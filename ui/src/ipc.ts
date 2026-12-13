@@ -69,7 +69,38 @@ export const DEMO_ENTRIES: DemoEntry[] = [
   entry("cmd:reload", "command", "Reload quickbar settings", "quickbar command"),
 ];
 
+function clip(id: string, text: string, age: string): DemoEntry {
+  return entry(id, "clipboard", text, `${text.length} characters · copied ${age}`);
+}
+
+/** Clipboard history samples, newest first; only a "clip" query lists them, as in the core. */
+export const DEMO_CLIPS: DemoEntry[] = [
+  clip("clip:invoice", "Invoice 2024-118 total 1250 EUR", "2 min ago"),
+  clip("clip:ssh", "ssh deploy@build.example.com", "1 h ago"),
+  clip("clip:address", "Strada Școlii 12, Cluj-Napoca", "3 d ago"),
+];
+
+/** The clear command: listed for "clear clipboard" queries only, so other queries keep their results. */
+export const DEMO_CLEAR: DemoEntry = entry("cmd:clear-clipboard", "command", "Clear clipboard history", "quickbar command");
+
+const ALL_ENTRIES = [...DEMO_ENTRIES, ...DEMO_CLIPS, DEMO_CLEAR];
+
+const WEB_SEARCH_ID = "web:search";
+
+/** The web fallback every non-empty query ends with, carrying the text as typed. */
+const webSearch = (typed: string): ResultItem => ({
+  id: WEB_SEARCH_ID,
+  title: `Search Google for "${typed}"`,
+  subtitle: "www.google.com",
+  kind: "web",
+  icon: null,
+});
+
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** What follows "clip" in a clipboard query ("" for "clip" and "clipboard"); null for any other query. */
+const clipFilter = (folded: string) =>
+  folded === "clip" || folded === "clipboard" ? "" : folded.startsWith("clip ") ? folded.slice(5) : null;
 
 /** A call the demo backend received, for tests and the UI tester. */
 export interface DemoCall {
@@ -94,6 +125,7 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
   const calls: DemoCall[] = [];
   const handlers: { event: BackendEvent; handler: () => void }[] = [];
   let recent: string[] = [];
+  let clips = [...DEMO_CLIPS];
   let pending: { id: string; at: number } | null = null;
   let lastQuery = "";
   window.__quickbarDemo = {
@@ -108,22 +140,33 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
       if (words.join(" ") !== lastQuery) pending = null;
       lastQuery = words.join(" ");
       if (!words.length) {
-        return recent.map((id) => DEMO_ENTRIES.find((e) => e.item.id === id)!.item);
+        return recent.map((id) => ALL_ENTRIES.find((e) => e.item.id === id)!.item);
       }
-      return DEMO_ENTRIES.filter((e) => words.every((w) => fold(e.item.title).includes(w))).map((e) => e.item);
+      const web = webSearch(query.trim());
+      const filter = clipFilter(words.join(" "));
+      if (filter !== null) {
+        const texts = clips.filter((e) => filter.split(" ").every((w) => fold(e.item.title).includes(w)));
+        return [...texts.map((e) => e.item), web];
+      }
+      const found = DEMO_ENTRIES.filter((e) => words.every((w) => fold(e.item.title).includes(w))).map((e) => e.item);
+      const clear = fold(DEMO_CLEAR.item.title).startsWith(words.join(" ")) ? [DEMO_CLEAR.item] : [];
+      return [...found, ...clear, web];
     },
     async execute(id, alt) {
       calls.push({ method: "execute", args: [id, alt] });
       const waiting = pending;
       pending = null;
-      const found = DEMO_ENTRIES.find((e) => e.item.id === id);
+      if (id === WEB_SEARCH_ID) return { status: "done", message: null, keepOpen: false };
+      const found = ALL_ENTRIES.find((e) => e.item.id === id);
       if (!found) return { status: "error", message: "That result is gone. Search again.", keepOpen: true };
       if (found.error) return { status: "error", message: found.error, keepOpen: true };
       if (found.confirm && !(waiting?.id === id && now() - waiting.at <= 5_000)) {
         pending = { id, at: now() };
         return { status: "confirm", message: found.confirm, keepOpen: true };
       }
-      recent = [id, ...recent.filter((r) => r !== id)];
+      if (found === DEMO_CLEAR) clips = [];
+      // A copied text is not learned, as in the core.
+      if (!DEMO_CLIPS.includes(found)) recent = [id, ...recent.filter((r) => r !== id)];
       return { status: "done", message: null, keepOpen: false };
     },
     async hide() {

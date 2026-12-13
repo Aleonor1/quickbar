@@ -24,6 +24,28 @@ Settings and usage live in `%APPDATA%\dev.quickbar.app\` (`settings.json`, `usag
 | 14 | Set `"hotkey": "Ctrl+Nope"`, reload settings, then press Alt+Space. | The footer says the hotkey was not registered and that Alt+Space still opens quickbar; Alt+Space still works. Set it back to `Alt+Space` and reload. |
 | 15 | Quit quickbar, set `"hotkey": "Ctrl+Nope"`, start quickbar, press Alt+Space. | The bar appears: an invalid hotkey at startup falls back to Alt+Space, and the log has the warning. Set it back to `Alt+Space`. |
 
+## QB-4 Web search and system commands
+
+Do the sleep and Recycle Bin steps on a PC where you can wake it and where the bin holds files you do not need. Do the restart steps with your work saved.
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Show the bar and type `ce mai faci & 100%`. | The last row is `Search Google for "ce mai faci & 100%"`, with `www.google.com` under it. |
+| 2 | Press Enter on that row. | The default browser opens a Google search for exactly `ce mai faci & 100%`, and the bar hides. Type `școală`: the search is for `școală`, accents kept. |
+| 3 | Type `github.com`. | The first row is `Open https://github.com`; the web search row is still last. Enter opens github.com in the default browser. |
+| 4 | Type `lock` and press Enter. | The first row is Lock. The PC locks at once, with no confirmation. Unlock it. |
+| 5 | Type `sleep` and press Enter. | The first row is Sleep. The bar hides first, then the PC goes to sleep with no confirmation (not hibernate). The bar is not showing when you wake the PC; show it again and it still works. |
+| 6 | Put a file in the Recycle Bin. Type `trash` and press Enter. | The first row is Empty Recycle Bin. The footer says "Press Enter again to empty the Recycle Bin" and the bar stays open. |
+| 7 | Press Enter again within 5 seconds. | The Recycle Bin is empty, with no Windows dialog and no sound, and the bar hides. Run the command again on the empty bin: no error appears. |
+| 8 | Type `reboot`. | Restart is the first row. Press Enter once: the footer says "Press Enter again to restart" and the PC does not restart. |
+| 9 | Press Esc, then Esc again. | The first Esc clears the text, the second hides the bar. The PC does not restart. |
+| 10 | Show the bar, type `restart`, press Enter, wait 6 seconds, press Enter. | The footer asks again instead of restarting (the confirmation lasts 5 seconds). |
+| 11 | Type `power`. | Shut down is the first row. |
+| 12 | Press Enter once, then Esc. | The footer says "Press Enter again to shut down" and nothing happens to the PC. |
+| 13 | Type `log off`. | Sign out is the first row. |
+| 14 | Press Enter once, then Esc. | The footer says "Press Enter again to sign out" and nothing happens to the PC. |
+| 15 | Change `webSearchName` and `webSearchUrl` in `settings.json` to another engine, quit and start quickbar, and type any text. | The last row names the new engine and its host. Reloading settings does not change it: restart quickbar. |
+
 ## QB-2 Apps provider
 
 | # | Step | Expected |
@@ -86,3 +108,17 @@ Files and folders under Desktop, Documents, and Downloads (or `fileRoots`). The 
 | 3 | Type `10,5*2`, press Enter, paste. | `21` is pasted. |
 | 4 | Type `1/0`, then `2+`, then `chrome`. | No calculator result appears for any of them. |
 | 5 | Type `calc`, run the Windows Calculator app, then show the bar with an empty query. | The calculator answer from step 1 is not listed as a recent item. |
+
+## QB-6 Clipboard history
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Copy three different texts in any app (for example "alpha", "beta", "gamma"), waiting a second between copies. Press Alt+Space and type `clip`. | The three texts are listed, newest first ("gamma" at the top), each with the clipboard glyph and a subtitle like "5 characters · copied just now". |
+| 2 | Type `clip be`. | Only "beta" is listed. Type `clips`: no clipboard item is listed. |
+| 3 | Select "alpha" under `clip` and press Enter. The bar hides. Paste into a text editor with Ctrl+V. | "alpha" is pasted. Show the bar and type `clip`: "alpha" is now at the top and listed once. |
+| 4 | In a password manager that supports clipboard exclusion (for example KeePass or Bitwarden), copy a password. Show the bar and type `clip`. | The password does not appear. The earlier texts are unchanged. |
+| 4b | In a source that sets `CanIncludeInClipboardHistory` to 1 (for example Windows' own clipboard history copy of a text from Notepad, or a tool that sets the format), copy a text. | The text is listed: only a value of 0, or the exclude format, hides content. |
+| 5 | Copy a text with only spaces or line breaks. | Nothing new is listed under `clip`. |
+| 6 | Type `clear clipboard` and press Enter on "Clear clipboard history". Show the bar and type `clip`. | No item is listed. Copy a new text: it appears again. |
+| 7 | Set `"clipboardHistorySize": 3` in `settings.json` and restart quickbar. Copy five different texts, then show the bar and type `clip`. | Only the newest three texts are listed. Set it back to `50`. |
+| 8 | Quit quickbar, start it again, show the bar and type `clip`. | The earlier history is gone (it lives in memory only). Search `%APPDATA%\dev.quickbar.app\` and the log folder for a text you copied: it is nowhere. |

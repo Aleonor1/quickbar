@@ -60,16 +60,16 @@ test("Escape after a confirm clears the message and the query", async ({ page })
   expect(await calls(page, "hide")).toEqual([]);
 });
 
-test("arrows wrap through three rows", async ({ page }) => {
+test("arrows wrap through four rows", async ({ page }) => {
   const search = await open(page);
   await search.fill("quickbar");
   const options = page.getByRole("option");
-  await expect(options).toHaveCount(3);
+  await expect(options).toHaveCount(4);
   await search.press("ArrowDown");
   await search.press("ArrowUp");
   await search.press("ArrowUp");
-  await expect(options.nth(2)).toHaveAttribute("aria-selected", "true");
-  await expect(search).toHaveAttribute("aria-activedescendant", (await options.nth(2).getAttribute("id"))!);
+  await expect(options.nth(3)).toHaveAttribute("aria-selected", "true");
+  await expect(search).toHaveAttribute("aria-activedescendant", (await options.nth(3).getAttribute("id"))!);
 });
 
 test("an index update keeps the selected row, a new query selects the first", async ({ page }) => {

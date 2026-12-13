@@ -6,6 +6,7 @@ pub mod apps;
 use std::process::Command;
 
 pub mod files;
+pub mod power;
 pub mod shell;
 
 /// A command that opens no console window.
@@ -23,3 +24,5 @@ pub fn command(program: &str) -> Command {
 pub fn command(program: &str) -> Command {
     Command::new(program)
 }
+
+pub mod clipboard;

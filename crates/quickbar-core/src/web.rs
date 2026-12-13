@@ -348,13 +348,13 @@ mod tests {
             |text: &str| -> Vec<String> { engine.search(text).into_iter().map(|r| r.id).collect() };
         assert_eq!(ids("xyz"), ["app:x", "web:search"]);
         assert_eq!(ids("x.com"), ["web:open", "app:x", "web:search"]);
-        assert!(ids("").iter().all(|id| id != "web:search"));
+        assert!(ids("").is_empty());
         // Running the fallback is not remembered, and runs at once.
         engine.search("xyz");
         assert!(matches!(
             engine.execute("web:search", false, 10),
             Outcome::Run { hide: true, .. }
         ));
-        assert!(engine.search("")[..].iter().all(|r| r.id != "web:search"));
+        assert!(engine.search("").is_empty());
     }
 }

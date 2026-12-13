@@ -299,6 +299,8 @@ describe("execute results", () => {
   });
 
   it("ignores Enter and clicks for a moment after a confirm question, without extending the pause", async () => {
+    // Well inside the engine's 5 s confirm window, so the pause never swallows it.
+    expect(CONFIRM_PAUSE_MS).toBe(600);
     vi.useFakeTimers({ toFake: ["Date"] });
     const ui = await mount({ x: three });
     ui.backend.execute.mockResolvedValue(confirm);

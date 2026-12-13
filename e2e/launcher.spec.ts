@@ -186,3 +186,18 @@ test("a double click on a confirm row asks once and runs nothing", async ({ page
   await expect.poll(() => calls(page, "hide")).toHaveLength(1);
   expect(await calls(page, "execute")).toHaveLength(2);
 });
+
+test("in a plain browser the bar reopens after a run, so the next query runs too", async ({ page }) => {
+  const search = await open(page);
+  await search.fill("chrome");
+  await search.press("Enter");
+  await expect.poll(() => calls(page, "hide")).toHaveLength(1);
+  // The demo reopens the bar: the query is cleared, as on a real show.
+  await expect(search).toHaveValue("");
+  await search.fill("code");
+  await search.press("Enter");
+  await expect.poll(() => calls(page, "execute")).toEqual([
+    ["app:chrome", false],
+    ["app:code", false],
+  ]);
+});

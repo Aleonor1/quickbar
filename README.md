@@ -8,7 +8,7 @@ An instant, Spotlight-style launcher for Windows. Press **Alt+Space**, type, pre
 - Clipboard history, in memory only
 - Fuzzy matching that ignores diacritics ("scoala" finds "Școala") and learns what you use most
 
-Tested in a release build with up to 200,000 indexed files (the default `fileMaxEntries`), 400 apps, and 50 clipboard items of 100 KB on a 4-core PC: a keystroke takes about 1 ms with 10,000 files (11 ms for `clip`) and 17 to 38 ms with 200,000, and the empty bar lists your recent items in under 0.1 ms at any size. Searches run off the window's thread, so a slow one never delays Alt+Space. Lower `fileMaxEntries` in `settings.json` if typing feels slow.
+Tested in a release build with up to 200,000 indexed files (the default `fileMaxEntries`), 400 apps, and 50 clipboard items of 100 KB on a 4-core PC: a keystroke takes about 1 ms with 10,000 files (11 ms for `clip`) and 17 to 38 ms with 200,000, and the empty bar lists your recent items in under 0.1 ms at any size. Searches run off the window's thread, so a slow one never delays Alt+Space. Lower `fileMaxEntries` in `settings.json` (it applies after a restart) if typing feels slow.
 
 ## Use
 
@@ -20,7 +20,7 @@ Tested in a release build with up to 200,000 indexed files (the default `fileMax
 | Shift+Enter or Ctrl+Enter | Run its alternate action, such as showing a file in File Explorer |
 | Esc | Clear the text, then hide the bar |
 
-Type `settings` to open or reload `settings.json`, and `quit` to exit quickbar.
+Type `settings` to open `settings.json`, `reload` to re-read it, and `quit` to exit quickbar.
 
 ## Tray and settings
 
@@ -34,6 +34,16 @@ quickbar runs from the tray and only one copy runs at a time: starting it again 
 | Quit | Exits quickbar |
 
 The settings file is `%APPDATA%\dev.quickbar.app\settings.json`. If another app already uses the hotkey, quickbar shows a notification and keeps running: change `hotkey` in the file and type `reload` in the bar. On Windows 11 the bar uses the Mica backdrop and on Windows 10 acrylic.
+
+Reloading re-applies only some keys. The rest are read when quickbar starts, so after changing them quit quickbar and start it again.
+
+| Keys | When a change applies |
+| --- | --- |
+| `hotkey`, `maxResults`, `hideOnBlur` | On reload (type `reload` in the bar) |
+| `webSearchName`, `webSearchUrl`, `fileRoots`, `fileExcludes`, `fileMaxEntries`, `clipboardHistorySize` | After a restart of quickbar |
+| `launchAtLogin` | After a restart when edited in the file; the tray menu checkbox applies it at once |
+
+The footer says "Settings reloaded" whenever there was no problem with the file or the hotkey, whichever keys you changed.
 
 ## Install
 

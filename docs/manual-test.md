@@ -1,8 +1,26 @@
 # Manual test on Windows
 
-What only a person can check on a real Windows desktop. Run it on the build from CI (`quickbar-windows` artifact) before a release. Each story adds its own section.
+What only a person can check on a real Windows desktop. Run it on the build from CI (`quickbar-windows` artifact) before a release. Each story adds its own section; the epic section comes first.
 
 Settings and usage live in `%APPDATA%\dev.quickbar.app\` (`settings.json`, `usage.json`); the log is in `%LOCALAPPDATA%\dev.quickbar.app\logs\`.
+
+## EPIC-1 journeys
+
+Run these with every provider live, on a real Windows profile: Desktop, Documents, and Downloads hold real content (hundreds of files, a few thousand if you have them, including a recently downloaded installer), several apps are installed, and some text is on the clipboard. Start quickbar fresh and wait about a minute so the app and file indexes are built. Save your work first: J5 restarts the PC.
+
+| # | Step | Expected |
+| --- | --- | --- |
+| J1 | Show the bar, type `note`, press Enter. | Notepad is the first result; it starts and the bar hides. |
+| J1b | Download an installer whose name starts like an installed app (for example `notepad-setup.exe` in Downloads, saved in the last minutes), then show the bar and type `note`. Then set the installer's modified date back, for example in PowerShell `(Get-Item <path>).LastWriteTime = (Get-Date).AddDays(-8)` (or use an installer that is already a week old), wait a few seconds for the index to update, and type `note` again. | The installed app is first and the installer file is below it, both times. |
+| J2 | Type part of a document name from Documents, once with and once without diacritics (for example `scoala` for `școală.docx`). | The file is listed with its folder in both cases. Enter opens it; Shift+Enter shows it in File Explorer. |
+| J3 | Type `12*7+3`. | The first result shows `= 87`. Enter copies 87; paste it in another app to check. |
+| J4 | Type any text such as `ce mai faci`. | The last result is `Search Google for "ce mai faci"`; Enter opens the default browser on that search and the bar hides. |
+| J5 | Type `lock` and press Enter, unlock, then type `sleep` and press Enter and wake the PC. Last, type `restart`, press Enter, then Enter again. | Lock and sleep run at once with no confirmation. For restart, the first Enter only asks to press Enter again; the second restarts Windows. After the PC restarts, start quickbar and wait about a minute for the indexes before J6. |
+| J6 | Copy three different texts in other apps, show the bar, type `clip`, then `clip` plus a word from one of them. | The texts are listed newest first; the second query lists only the matching one. Enter puts the text back on the clipboard and Ctrl+V pastes it. |
+| J7 | Type `chr` (or another query with several matches), pick the same result that is not first, three times in a row. Show the bar and type the query again. | The picked result is now first for that query. Quit quickbar (`quit`), start it, and type the query again: it is still first. |
+| J8 | Show the bar and type `x`. Press Esc, then Esc again. Show it and click another window. Show it and press Alt+Space. | The first Esc clears the text; the second hides the bar. Clicking elsewhere hides it. Alt+Space while it is visible hides it. |
+| L1 | With Documents holding many thousands of files and a few results used before, copy text in another app about once a second for a minute while you press Alt+Space to show and hide the bar every few seconds. | Every show is at once, with no wait after a copy, and the box is empty and focused each time with the recent items listed. |
+| L2 | With Documents holding many thousands of files, type a query one letter at a time (for example `report 12`). | Every keystroke updates the list at once, with no pause that you can see. |
 
 ## QB-1 Foundation
 
@@ -23,7 +41,6 @@ Settings and usage live in `%APPDATA%\dev.quickbar.app\` (`settings.json`, `usag
 | 13 | Show the bar and press Alt+F4. | The bar hides and quickbar keeps running: Alt+Space shows it again. |
 | 14 | Set `"hotkey": "Ctrl+Nope"`, reload settings, then press Alt+Space. | The footer says the hotkey was not registered and that Alt+Space still opens quickbar; Alt+Space still works. Set it back to `Alt+Space` and reload. |
 | 15 | Quit quickbar, set `"hotkey": "Ctrl+Nope"`, start quickbar, press Alt+Space. | The bar appears: an invalid hotkey at startup falls back to Alt+Space, and the log has the warning. Set it back to `Alt+Space`. |
-| 16 | With a large Documents folder (tens of thousands of files) and a few recently used results, copy text in another app every second while pressing Alt+Space repeatedly to show and hide the bar. | The bar never lags: each show is instant and lists the recent items; typing a query in between shows results without freezing the bar. |
 
 ## QB-4 Web search and system commands
 

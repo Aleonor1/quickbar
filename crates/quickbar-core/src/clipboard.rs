@@ -610,13 +610,13 @@ mod tests {
         let mut engine = Engine::new(Settings::default());
         engine.add_provider(Box::new(Arc::clone(&provider)));
         let items = engine.search("clear clipboard");
-        let Outcome::Run { action, .. } = engine.execute(&items[0].id, false, NOW) else {
-            panic!("not run");
-        };
+        let outcome = engine.execute(&items[0].id, false, NOW);
+        let command = InternalCommand::ClearClipboardHistory;
         assert_eq!(
-            action,
-            Action::Internal {
-                command: InternalCommand::ClearClipboardHistory
+            outcome,
+            Outcome::Run {
+                action: Action::Internal { command },
+                hide: true
             }
         );
         provider.clear();

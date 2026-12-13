@@ -69,7 +69,22 @@ export const DEMO_ENTRIES: DemoEntry[] = [
   entry("cmd:reload", "command", "Reload quickbar settings", "quickbar command"),
 ];
 
+function clip(id: string, text: string, age: string): DemoEntry {
+  return entry(id, "clipboard", text, `${text.length} characters · copied ${age}`);
+}
+
+/** Clipboard history samples, newest first; only a "clip" query lists them, as in the core. */
+export const DEMO_CLIPS: DemoEntry[] = [
+  clip("clip:invoice", "Invoice 2024-118 total 1250 EUR", "2 min ago"),
+  clip("clip:ssh", "ssh deploy@build.example.com", "1 h ago"),
+  clip("clip:address", "Strada Școlii 12, Cluj-Napoca", "3 d ago"),
+];
+
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** What follows "clip" in a clipboard query ("" for "clip" and "clipboard"); null for any other query. */
+const clipFilter = (folded: string) =>
+  folded === "clip" || folded === "clipboard" ? "" : folded.startsWith("clip ") ? folded.slice(5) : null;
 
 /** A call the demo backend received, for tests and the UI tester. */
 export interface DemoCall {
@@ -106,20 +121,25 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
       if (!words.length) {
         return recent.map((id) => DEMO_ENTRIES.find((e) => e.item.id === id)!.item);
       }
+      const filter = clipFilter(words.join(" "));
+      if (filter !== null) {
+        return DEMO_CLIPS.filter((e) => filter.split(" ").every((w) => fold(e.item.title).includes(w))).map((e) => e.item);
+      }
       return DEMO_ENTRIES.filter((e) => words.every((w) => fold(e.item.title).includes(w))).map((e) => e.item);
     },
     async execute(id, alt) {
       calls.push({ method: "execute", args: [id, alt] });
       const waiting = pending;
       pending = null;
-      const found = DEMO_ENTRIES.find((e) => e.item.id === id);
+      const found = [...DEMO_ENTRIES, ...DEMO_CLIPS].find((e) => e.item.id === id);
       if (!found) return { status: "error", message: "That result is gone. Search again.", keepOpen: true };
       if (found.error) return { status: "error", message: found.error, keepOpen: true };
       if (found.confirm && !(waiting?.id === id && now() - waiting.at <= 5_000)) {
         pending = { id, at: now() };
         return { status: "confirm", message: found.confirm, keepOpen: true };
       }
-      recent = [id, ...recent.filter((r) => r !== id)];
+      // A copied text is not learned, as in the core.
+      if (!DEMO_CLIPS.includes(found)) recent = [id, ...recent.filter((r) => r !== id)];
       return { status: "done", message: null, keepOpen: false };
     },
     async hide() {

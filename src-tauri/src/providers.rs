@@ -10,4 +10,5 @@ pub fn register(engine: &mut Engine, settings: &Settings, app: &AppHandle) {
     // Not every provider needs these; taking them keeps this signature stable.
     let _ = (settings, app);
     engine.add_provider(Box::new(CommandsProvider::new()));
+    crate::platform::clipboard::register(engine, settings, app);
 }

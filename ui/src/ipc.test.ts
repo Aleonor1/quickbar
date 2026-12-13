@@ -5,7 +5,7 @@ const listen = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: (...args: unknown[]) => listen(...args) }));
 
-import { chooseBackend, createDemoBackend, DEMO_ENTRIES, tauriBackend, type Kind } from "./ipc";
+import { chooseBackend, createDemoBackend, DEMO_CLIPS, DEMO_ENTRIES, tauriBackend, type Kind } from "./ipc";
 
 const KINDS: Kind[] = ["app", "file", "folder", "calculator", "web", "system", "clipboard", "command"];
 
@@ -85,6 +85,32 @@ describe("demo backend", () => {
     await backend.execute("cmd:quit", false);
     await backend.execute("app:chrome", false);
     expect((await backend.search("  ")).map((item) => item.id)).toEqual(["app:chrome", "cmd:quit"]);
+  });
+
+  it("lists the clipboard samples, newest first, only for a clip query", async () => {
+    const backend = createDemoBackend(now);
+    const all = DEMO_CLIPS.map((entry) => entry.item);
+    expect(all.length).toBeGreaterThan(1);
+    expect(all.every((item) => item.kind === "clipboard")).toBe(true);
+    expect(all.every((item) => item.subtitle.startsWith(`${item.title.length} characters · copied `))).toBe(true);
+    expect(await backend.search("clip")).toEqual(all);
+    expect(await backend.search("  Clipboard ")).toEqual(all);
+    for (const other of ["clips", "calendar", "clipboard inv", "zzz clip"]) {
+      expect(await backend.search(other)).toEqual([]);
+    }
+  });
+
+  it("filters the clipboard samples by every word after clip, ignoring case and diacritics", async () => {
+    const backend = createDemoBackend(now);
+    expect((await backend.search("clip INV 2024")).map((item) => item.id)).toEqual(["clip:invoice"]);
+    expect((await backend.search("clip scolii")).map((item) => item.id)).toEqual(["clip:address"]);
+    expect(await backend.search("clip nothing matches this")).toEqual([]);
+  });
+
+  it("copies a clipboard sample without learning it", async () => {
+    const backend = createDemoBackend(now);
+    expect(await backend.execute("clip:invoice", false)).toEqual({ status: "done", message: null, keepOpen: false });
+    expect(await backend.search("")).toEqual([]);
   });
 
   it("asks for confirmation and runs on a second execute within 5 seconds", async () => {

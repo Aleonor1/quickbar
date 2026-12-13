@@ -71,7 +71,9 @@ fn internal(
                 None => Ok(Some("Settings reloaded".into())),
             }
         }
-        // Clipboard history arrives with QB-6, which clears it here.
-        InternalCommand::ClearClipboardHistory => Ok(None),
+        InternalCommand::ClearClipboardHistory => {
+            platform::clipboard::clear_history(app);
+            Ok(None)
+        }
     }
 }

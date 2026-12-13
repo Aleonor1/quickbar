@@ -230,11 +230,13 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clipboard::ClipboardProvider;
     use crate::commands::CommandsProvider;
     use crate::item::Kind;
     use crate::matcher::{score, Match, Target, Tier};
     use crate::provider::tests::item;
     use crate::tests::temp_dir;
+    use crate::web::WebProvider;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{mpsc, Arc};
     use std::thread;
@@ -615,6 +617,43 @@ mod tests {
         engine.set_usage(usage);
         assert_eq!(ids(&engine.search("")), found);
         assert_eq!(searches.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn an_empty_query_lists_a_run_clear_command_and_a_typed_address() {
+        let settings = Settings::default();
+        let mut engine = Engine::new(settings.clone());
+        engine.add_provider(Box::new(ClipboardProvider::new(50, Box::new(|| 1))));
+        let web = WebProvider::new(&settings.web_search_name, &settings.web_search_url);
+        engine.add_provider(Box::new(web));
+        for (query, id) in [
+            ("clear clipboard", "cmd:clear-clipboard"),
+            ("github.com", "web:open"),
+        ] {
+            engine.search(query);
+            assert!(matches!(run(&engine, id, 10), Outcome::Run { .. }));
+        }
+        let recent: Vec<(String, String)> = engine
+            .search("")
+            .into_iter()
+            .map(|item| (item.id, item.title))
+            .collect();
+        let expected = [
+            ("cmd:clear-clipboard", "Clear clipboard history"),
+            ("web:open", "Open https://github.com"),
+        ]
+        .map(|(id, title)| (id.to_string(), title.to_string()));
+        assert_eq!(recent, expected);
+        let github = Action::Open {
+            target: "https://github.com".into(),
+        };
+        assert_eq!(
+            run(&engine, "web:open", 20),
+            Outcome::Run {
+                action: github,
+                hide: true
+            }
+        );
     }
 
     #[test]

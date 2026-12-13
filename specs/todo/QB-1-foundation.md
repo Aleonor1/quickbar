@@ -1,7 +1,7 @@
 ---
 id: QB-1
 title: "Foundation: engine, matching, ranking, resident window, search UI"
-status: Ready
+status: In Progress
 effort: LARGE
 epic: EPIC-1
 depends_on: []
@@ -77,3 +77,7 @@ None. QB-2 to QB-7 depend on this story.
 ## Hand-over
 
 (None)
+
+## Delivery log
+
+- 2026-12-13 impl-QB-1: In Progress on branch `story/QB-1-foundation` (standing approval from Aleonor1 covers the routine writes).

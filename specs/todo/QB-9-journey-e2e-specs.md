@@ -1,7 +1,7 @@
 ---
 id: QB-9
 title: End-to-end specs for journeys J1 to J3
-status: To Do
+status: In Progress
 effort: SMALL
 epic: EPIC-1
 depends_on: [QB-2, QB-3, QB-5]
@@ -35,3 +35,7 @@ Add one Playwright spec per missing journey against the demo backend, so a later
 ## Hand-over
 
 (None)
+
+## Delivery log
+
+- 2026-12-13 impl-QB-9: In Progress; branch story/QB-9-journey-e2e-specs from epic/EPIC-1-quickbar-v1 at a8055e4.

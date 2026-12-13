@@ -1,7 +1,7 @@
 ---
 id: QB-2
 title: Apps provider
-status: Ready
+status: In Progress
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-1]
@@ -43,3 +43,7 @@ As a user, I type part of an app's name and its first result launches it, whethe
 6. `replace` swaps the index atomically: a search running during a replace sees either the old or the new list, never a mix or a panic (test with threads).
 7. Windows code compiles clean under `cargo clippy --target x86_64-pc-windows-gnu -D warnings`; `docs/manual-test.md` gains the apps checks (classic app, Store app, newly installed app appears within 10 minutes).
 8. Gates and test quality gate green.
+
+## Delivery log
+
+- impl-QB-2: In Progress, branch story/QB-2-apps-provider, built on story/QB-1-foundation (early start, QB-1 pull request #1 not yet merged).

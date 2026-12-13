@@ -1,7 +1,7 @@
 ---
 id: QB-13
 title: README over-promises settings reload; the Windows checklist has no epic journeys
-status: In Progress
+status: In Review
 type: bug
 severity: P3
 effort: SMALL
@@ -45,3 +45,7 @@ Each story documented its own behaviour; no story owned the cross-story view (wh
 ## Hand-over
 
 (None)
+
+## Delivery log
+
+- 2026-12-13 impl-QB-13: pull request 14 opened against epic/EPIC-1-quickbar-v1, gates green, status In Review.

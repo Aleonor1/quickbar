@@ -25,10 +25,12 @@ const QUIT: &str = "quit";
 /// the notice when another app holds the hotkey. Failures are logged and the
 /// app keeps running.
 pub fn init(app: &AppHandle, hotkey: &str, launch_at_login: bool) {
+    // The hotkey that really opens the bar: the default when `hotkey` failed.
+    let active = app.state::<AppState>().hotkey.lock().unwrap().clone();
     if let Err(e) = apply_launch_at_login(app, launch_at_login) {
         log::warn!("launch at login: {e}");
     }
-    if let Err(e) = build_tray(app, hotkey, launch_at_login) {
+    if let Err(e) = build_tray(app, &active, launch_at_login) {
         log::warn!("tray: {e}");
     }
     platform::shell::apply_window_effect(app);

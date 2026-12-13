@@ -1,7 +1,7 @@
 ---
 id: QB-14
 title: A second end-to-end run straight after the first cannot start its web server
-status: To Do
+status: Done
 type: bug
 severity: P2
 effort: SMALL
@@ -45,3 +45,11 @@ When Playwright finishes it stops the `webServer` process (`npx vite --port 1420
 ## Hand-over
 
 (None)
+
+## Delivery log
+
+- 2026-12-13 impl-QB-14: In Progress on branch `story/QB-14-e2e-back-to-back-runs` (standing approval from Aleonor1 covers the routine writes).
+- 2026-12-13 impl-QB-14: In Review, local pull request #11 (`story/QB-14-e2e-back-to-back-runs` into `epic/EPIC-1-quickbar-v1`), gates green (standing approval from Aleonor1 covers this routine write).
+- 2026-12-13 qa-QB-14: PASS on b2fb755 (repeat 3 of the full suite 3 of 3 green twice; with the fix reverted run 2 red on Vite's command lock; back-to-back smoke runs green; no measurable time growth). Windows: gracefulShutdown is ignored there (Playwright typings); CI runs e2e on Linux only. NOT VERIFIABLE on Windows.
+- 2026-12-13 review-QB-14: PASS on b2fb755 (option supported in Playwright 1.63, removes the cause, CI unaffected; hygiene PASS; Windows-target clippy clean).
+- 2026-12-13 coordinator: merged into epic/EPIC-1-quickbar-v1 as e17eee0 (PR #11, qa and review PASS on b2fb755; coverage gate re-run PASS, no source lines changed). Done.

@@ -1,7 +1,7 @@
 ---
 id: QB-2
 title: Apps provider
-status: Ready
+status: In Review
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-1]
@@ -43,3 +43,11 @@ As a user, I type part of an app's name and its first result launches it, whethe
 6. `replace` swaps the index atomically: a search running during a replace sees either the old or the new list, never a mix or a panic (test with threads).
 7. Windows code compiles clean under `cargo clippy --target x86_64-pc-windows-gnu -D warnings`; `docs/manual-test.md` gains the apps checks (classic app, Store app, newly installed app appears within 10 minutes).
 8. Gates and test quality gate green.
+
+## Delivery log
+
+- impl-QB-2: In Progress, branch story/QB-2-apps-provider, built on story/QB-1-foundation (early start, QB-1 pull request #1 not yet merged).
+- impl-QB-2: In Review, pull request opened against epic/EPIC-1-quickbar-v1 (QB-1 and QB-3 merged into the branch).
+- 2026-12-13 qa-QB-2: REVISE at 5a7aba90 (criteria 1-6 and 8 PASS, 7 clippy PASS and Windows runtime NOT VERIFIABLE; F1 Major, F2 Minor)
+- 2026-12-13 review-QB-2: REVISE @ 5a7aba9 (F1, F2 Major; F3 Minor)
+- impl-QB-2: round 1 fixes: kept Get-StartApps list across refreshes (AppsIndexer in core), uninstaller filter on Get-StartApps rows, diacritic and upper-case extension scan cases.

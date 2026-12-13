@@ -1,7 +1,7 @@
 ---
 id: QB-8
 title: File index tests fail on Windows (mixed path separators)
-status: In Review
+status: Done
 type: bug
 severity: P2
 effort: SMALL
@@ -53,3 +53,6 @@ The test helper `touch(root, relative)` in `crates/quickbar-core/src/files.rs` r
 
 - 2026-12-13 impl-QB-8: In Progress on branch `story/QB-8-windows-file-test-paths` (standing approval from Aleonor1 covers the routine writes).
 - 2026-12-13 impl-QB-8: In Review, local pull request #9 (`story/QB-8-windows-file-test-paths` into `epic/EPIC-1-quickbar-v1`), gates green on 2b14683; criterion 2 pending Windows CI run by the coordinator (standing approval from Aleonor1 covers this routine write).
+- 2026-12-13 qa-QB-8: PASS on e7aaba0 (criteria 1, 3, 4 on Linux; criterion 2 by Windows CI run 49175120346: Build (Windows) success, quickbar-windows uploaded).
+- 2026-12-13 review-QB-8: PASS on e7aaba0 (cause removed in the helper, both affected tests covered, no product code changed; Windows-target clippy with --all-targets clean; hygiene PASS).
+- 2026-12-13 coordinator: merged into epic/EPIC-1-quickbar-v1 as 7898fa7 (PR #9, qa and review PASS on e7aaba0; coverage gate re-run PASS, diff lines 10/10). Done.

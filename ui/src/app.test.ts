@@ -208,12 +208,14 @@ describe("keyboard and mouse", () => {
     expect(ui.selected()).toBe(0);
   });
 
-  it("ignores Enter after a run that hid the window, until it is shown again", async () => {
+  it("ignores Enter and clicks after a run that hid the window, until it is shown again", async () => {
     const ui = await mount({ x: three });
     await ui.type("x");
     await ui.press("Enter");
     expect(ui.backend.hide).toHaveBeenCalledTimes(1);
     await ui.press("Enter");
+    ui.rows()[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flush();
     expect(ui.backend.execute).toHaveBeenCalledTimes(1);
     ui.handlers.shown!();
     await flush();
@@ -296,20 +298,22 @@ describe("execute results", () => {
     expect(ui.backend.hide).not.toHaveBeenCalled();
   });
 
-  it("ignores Enter for a moment after a confirm question, without extending the pause", async () => {
+  it("ignores Enter and clicks for a moment after a confirm question, without extending the pause", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const ui = await mount({ x: three });
     ui.backend.execute.mockResolvedValue(confirm);
     await ui.type("x");
     await ui.press("Enter");
     vi.advanceTimersByTime(300);
-    await ui.press("Enter");
+    ui.rows()[0].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flush();
     vi.advanceTimersByTime(CONFIRM_PAUSE_MS - 301);
     await ui.press("Enter");
     expect(ui.backend.execute).toHaveBeenCalledTimes(1);
     expect(ui.footer()).toBe("Press Enter again to restart");
     vi.advanceTimersByTime(1);
-    await ui.press("Enter");
+    ui.rows()[0].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flush();
     expect(ui.backend.execute).toHaveBeenCalledTimes(2);
   });
 

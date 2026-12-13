@@ -3,7 +3,7 @@ import type { Backend, Kind, ResultItem } from "./ipc";
 export const HINT = "Type to search apps, files, and commands";
 const NO_RESULTS = "No results";
 const KEYS = "Enter open · Shift+Enter alternate · Esc close";
-/** After a confirm question, Enter is ignored this long, so a double tap never confirms. */
+/** After a confirm question, Enter and clicks are ignored this long, so a double tap never confirms. */
 export const CONFIRM_PAUSE_MS = 600;
 
 // Pixel sizes, the same as in style.css.
@@ -64,9 +64,9 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
   let selected = 0;
   let latest = 0;
   let running = false;
-  // Enter waits for the next show after a run that hid the window.
+  // Activations wait for the next show after a run that hid the window.
   let hidden = false;
-  // Enter is ignored until this time (Date.now()) after a confirm question.
+  // Activations are ignored until this time (Date.now()) after a confirm question.
   let pauseUntil = 0;
 
   const showMessage = (message: string | null) => {
@@ -132,9 +132,11 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
 
   async function run(index: number, alt: boolean) {
     const item = results[index];
-    // One run at a time: a second Enter while the first is in flight would
-    // confirm a confirm item before its question is shown.
-    if (!item || running) return;
+    // Every activation (Enter or click) comes through here. It is ignored, not
+    // counted, while a run is in flight (it would confirm a confirm item before
+    // its question is shown), after a run that hid the window until the next
+    // show, and just after a confirm question, so a double tap never confirms.
+    if (!item || running || hidden || Date.now() < pauseUntil) return;
     running = true;
     try {
       const result = await backend.execute(item.id, alt);
@@ -175,10 +177,8 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
       if (count) select((selected + (event.key === "ArrowDown" ? 1 : count - 1)) % count);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      // A held Enter repeats keydown; only a fresh press runs. An early
-      // press after a confirm question is ignored, not counted.
-      if (event.repeat || hidden || Date.now() < pauseUntil) return;
-      void run(selected, event.shiftKey || event.ctrlKey);
+      // A held Enter repeats keydown; only a fresh press runs.
+      if (!event.repeat) void run(selected, event.shiftKey || event.ctrlKey);
     } else if (event.key === "Escape") {
       event.preventDefault();
       if (input.value) reset();

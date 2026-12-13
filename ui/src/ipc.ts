@@ -1,0 +1,140 @@
+// The one module the UI talks to the backend through. In the Tauri app it
+// calls the Rust commands; in a plain browser it uses a demo backend.
+
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+export type Kind = "app" | "file" | "folder" | "calculator" | "web" | "system" | "clipboard" | "command";
+
+export interface ResultItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  kind: Kind;
+  icon: string | null;
+}
+
+export interface ExecuteResult {
+  status: "done" | "confirm" | "error";
+  message: string | null;
+  keepOpen: boolean;
+}
+
+/** `shown`: the window was just shown. `index-updated`: a provider's index changed. */
+export type BackendEvent = "shown" | "index-updated";
+
+export interface Backend {
+  search(query: string): Promise<ResultItem[]>;
+  execute(id: string, alt: boolean): Promise<ExecuteResult>;
+  hide(): Promise<void>;
+  resize(height: number): Promise<void>;
+  on(event: BackendEvent, handler: () => void): void;
+}
+
+export const tauriBackend: Backend = {
+  search: (query) => invoke<ResultItem[]>("search", { query }),
+  execute: (id, alt) => invoke<ExecuteResult>("execute", { id, alt }),
+  hide: () => invoke<void>("hide_window"),
+  resize: (height) => invoke<void>("resize_window", { height }),
+  on: (event, handler) => {
+    void listen(`quickbar://${event}`, () => handler());
+  },
+};
+
+/** One sample result of the demo backend and how executing it behaves. */
+export interface DemoEntry {
+  item: ResultItem;
+  confirm?: string;
+  /** What the alternate action does (Shift+Enter). */
+  alt?: string;
+  error?: string;
+}
+
+function entry(id: string, kind: Kind, title: string, subtitle: string, more: Partial<DemoEntry> = {}): DemoEntry {
+  return { item: { id, title, subtitle, kind, icon: null }, ...more };
+}
+
+export const DEMO_ENTRIES: DemoEntry[] = [
+  entry("app:code", "app", "Visual Studio Code", "Application"),
+  entry("app:chrome", "app", "Google Chrome", "Application"),
+  entry("app:broken", "app", "Broken shortcut", "Application", { error: "Could not open Broken shortcut" }),
+  entry("file:raport", "file", "Raport Școală.docx", "~/Documents", { alt: "Reveal in File Explorer" }),
+  entry("folder:downloads", "folder", "Downloads", "~"),
+  entry("calc", "calculator", "= 87", "Calculator · Enter to copy"),
+  entry("web:github", "web", "Open github.com", "https://github.com"),
+  entry("sys:restart", "system", "Restart", "System", { confirm: "Press Enter again to restart" }),
+  entry("clip:notes", "clipboard", "Meeting notes for Monday", "24 characters · copied 2 min ago"),
+  entry("cmd:quit", "command", "Quit quickbar", "quickbar command"),
+  entry("cmd:settings", "command", "Open quickbar settings", "quickbar command"),
+  entry("cmd:reload", "command", "Reload quickbar settings", "quickbar command"),
+];
+
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** A call the demo backend received, for tests and the UI tester. */
+export interface DemoCall {
+  method: "search" | "execute" | "hide" | "resize";
+  args: unknown[];
+}
+
+export interface DemoControl {
+  calls: DemoCall[];
+  emit(event: BackendEvent): void;
+}
+
+declare global {
+  interface Window {
+    __quickbarDemo?: DemoControl;
+    __TAURI_INTERNALS__?: unknown;
+  }
+}
+
+/** A backend with fixed sample data, controllable through `window.__quickbarDemo`. */
+export function createDemoBackend(now: () => number = Date.now): Backend {
+  const calls: DemoCall[] = [];
+  const handlers: { event: BackendEvent; handler: () => void }[] = [];
+  let recent: string[] = [];
+  let pending: { id: string; at: number } | null = null;
+  window.__quickbarDemo = {
+    calls,
+    emit: (event) => handlers.filter((h) => h.event === event).forEach((h) => h.handler()),
+  };
+  return {
+    async search(query) {
+      calls.push({ method: "search", args: [query] });
+      const words = fold(query).split(/\s+/).filter(Boolean);
+      if (!words.length) {
+        return recent.map((id) => DEMO_ENTRIES.find((e) => e.item.id === id)!.item);
+      }
+      return DEMO_ENTRIES.filter((e) => words.every((w) => fold(e.item.title).includes(w))).map((e) => e.item);
+    },
+    async execute(id, alt) {
+      calls.push({ method: "execute", args: [id, alt] });
+      const waiting = pending;
+      pending = null;
+      const found = DEMO_ENTRIES.find((e) => e.item.id === id);
+      if (!found) return { status: "error", message: "That result is gone. Search again.", keepOpen: true };
+      if (found.error) return { status: "error", message: found.error, keepOpen: true };
+      if (found.confirm && !(waiting?.id === id && now() - waiting.at <= 5_000)) {
+        pending = { id, at: now() };
+        return { status: "confirm", message: found.confirm, keepOpen: true };
+      }
+      recent = [id, ...recent.filter((r) => r !== id)];
+      return { status: "done", message: null, keepOpen: false };
+    },
+    async hide() {
+      calls.push({ method: "hide", args: [] });
+    },
+    async resize(height) {
+      calls.push({ method: "resize", args: [height] });
+    },
+    on(event, handler) {
+      handlers.push({ event, handler });
+    },
+  };
+}
+
+/** The Tauri backend inside the app, the demo backend in a plain browser. */
+export function chooseBackend(): Backend {
+  return "__TAURI_INTERNALS__" in window ? tauriBackend : createDemoBackend();
+}

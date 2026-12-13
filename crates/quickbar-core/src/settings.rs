@@ -68,7 +68,10 @@ pub(crate) fn load_json<T: DeserializeOwned + Default>(path: &Path) -> (T, Optio
     let parsed = match fs::read_to_string(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return (T::default(), None),
         Err(e) => Err(e.to_string()),
-        Ok(text) => serde_json::from_str(&text).map_err(|e| e.to_string()),
+        // Notepad can save a byte order mark, which JSON does not allow.
+        Ok(text) => {
+            serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())
+        }
     };
     match parsed {
         Ok(value) => (value, None),
@@ -145,6 +148,15 @@ mod tests {
     }
 
     #[test]
+    fn a_byte_order_mark_is_ignored() {
+        let path = temp_dir("settings-bom").join("settings.json");
+        fs::write(&path, "\u{feff}{ \"maxResults\": 5 }").unwrap();
+        let (settings, warning) = Settings::load(&path);
+        assert_eq!(warning, None);
+        assert_eq!(settings.max_results, 5);
+    }
+
+    #[test]
     fn writes_the_defaults_only_when_the_file_is_missing() {
         let path = temp_dir("settings-first-run")
             .join("config")
@@ -166,5 +178,6 @@ mod tests {
         let file = temp_dir("settings-blocked").join("file");
         fs::write(&file, "").unwrap();
         assert!(Settings::save_default_if_missing(&file.join("settings.json")).is_err());
+        assert!(Settings::save_default_if_missing(Path::new("")).is_err());
     }
 }

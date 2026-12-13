@@ -1,10 +1,14 @@
 //! Showing, placing, and hiding the resident window. Glue only: the window is
 //! created hidden from the config and is never destroyed.
 
+use quickbar_core::hotkey::{self, Hotkeys};
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow, Window, WindowEvent,
+    Wry,
 };
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
+use tauri_plugin_global_shortcut::{
+    GlobalShortcut, GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState,
+};
 
 use crate::AppState;
 
@@ -21,15 +25,43 @@ fn warn<T>(result: tauri::Result<T>, what: &str) {
     }
 }
 
-/// Replaces any registered hotkey with `hotkey` (e.g. "Alt+Space").
+/// The plugin's global shortcuts behind the core's [`Hotkeys`] trait.
+struct PluginHotkeys<'a>(&'a GlobalShortcut<Wry>);
+
+impl Hotkeys for PluginHotkeys<'_> {
+    fn register(&self, hotkey: &str) -> Result<(), String> {
+        self.0.register(hotkey).map_err(|e| e.to_string())
+    }
+
+    fn unregister(&self, hotkey: &str) {
+        if let Err(e) = self.0.unregister(hotkey) {
+            log::warn!("unregister hotkey {hotkey}: {e}");
+        }
+    }
+
+    fn is_registered(&self, hotkey: &str) -> bool {
+        self.0.is_registered(hotkey)
+    }
+}
+
+/// Registers `hotkey` (e.g. "Alt+Space") at startup, or the default hotkey
+/// when it cannot be registered (`hotkey::start`); a failure is logged.
 pub fn register_hotkey(app: &AppHandle, hotkey: &str) {
-    let shortcuts = app.global_shortcut();
-    if let Err(e) = shortcuts.unregister_all() {
-        log::warn!("unregister hotkeys: {e}");
+    let state = app.state::<AppState>();
+    let mut current = state.hotkey.lock().unwrap();
+    if let Err(message) = hotkey::start(&PluginHotkeys(app.global_shortcut()), &mut current, hotkey)
+    {
+        log::warn!("{message}");
     }
-    if let Err(e) = shortcuts.register(hotkey) {
-        log::warn!("hotkey {hotkey} not registered: {e}");
-    }
+}
+
+/// Makes `hotkey` the shortcut that toggles the bar, keeping the current one
+/// when it cannot be registered (`hotkey::set`); a failure is logged.
+pub fn set_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let mut current = state.hotkey.lock().unwrap();
+    hotkey::set(&PluginHotkeys(app.global_shortcut()), &mut current, hotkey)
+        .inspect_err(|message| log::warn!("{message}"))
 }
 
 pub fn on_hotkey(app: &AppHandle, _shortcut: &Shortcut, event: ShortcutEvent) {
@@ -100,14 +132,22 @@ pub fn resize(app: &AppHandle, height: f64) {
     }
 }
 
-/// Hides the window when it loses focus and `hideOnBlur` is set.
+/// Hides the window instead of closing it (Alt+F4), and when it loses focus
+/// with `hideOnBlur` set.
 pub fn on_event(window: &Window, event: &WindowEvent) {
-    if let WindowEvent::Focused(false) = event {
-        let hide_on_blur = window
-            .try_state::<AppState>()
-            .is_some_and(|state| state.engine.settings().hide_on_blur);
-        if hide_on_blur {
-            warn(window.hide(), "hide window on blur");
+    match event {
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            warn(window.hide(), "hide window on close");
         }
+        WindowEvent::Focused(false) => {
+            let hide_on_blur = window
+                .try_state::<AppState>()
+                .is_some_and(|state| state.engine.settings().hide_on_blur);
+            if hide_on_blur {
+                warn(window.hide(), "hide window on blur");
+            }
+        }
+        _ => {}
     }
 }

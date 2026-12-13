@@ -20,6 +20,19 @@ An instant, Spotlight-style launcher for Windows. Press **Alt+Space**, type, pre
 
 Type `settings` to open or reload `settings.json`, and `quit` to exit quickbar.
 
+## Tray and settings
+
+quickbar runs from the tray and only one copy runs at a time: starting it again shows the bar. Left-click the tray icon to open the bar; right-click for the menu.
+
+| Menu item | Does |
+| --- | --- |
+| Open quickbar | Shows the bar |
+| Launch at login | Starts quickbar when you sign in to Windows (on by default); the choice is saved in `settings.json` as `launchAtLogin` |
+| Open settings | Opens `settings.json` in your default editor |
+| Quit | Exits quickbar |
+
+The settings file is `%APPDATA%\dev.quickbar.app\settings.json`. If another app already uses the hotkey, quickbar shows a notification and keeps running: change `hotkey` in the file and type `reload` in the bar. On Windows 11 the bar uses the Mica backdrop and on Windows 10 acrylic.
+
 ## Install
 
 Download the latest `quickbar-windows` artifact from the CI run on `main`, then run the `*-setup.exe` installer (or the portable `quickbar.exe`). The build is not code-signed yet, so Windows SmartScreen asks for confirmation the first time: choose "More info", then "Run anyway".

@@ -20,3 +20,24 @@ Settings and usage live in `%APPDATA%\dev.quickbar.app\` (`settings.json`, `usag
 | 10 | Type `rel` and run "Reload quickbar settings". Quit quickbar (type `quit`, Enter), start it again, and show the bar. | The empty bar lists "Reload quickbar settings" as a recent item: usage survived the restart. Typing `rel` lists it first. |
 | 11 | Type `quit` and press Enter. | "Quit quickbar" is the first result; quickbar exits and no quickbar process is left in Task Manager. |
 | 12 | Hide and show the bar 20 times quickly with Alt+Space. | It never lags or shows a stale query; each show starts empty and focused. |
+
+## QB-7 Tray, launch at login, single instance, window effects
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Start quickbar and look at the notification area (open the hidden icons if needed). | A quickbar icon is there. Hovering it shows "quickbar (Alt+Space)". |
+| 2 | Left-click the tray icon. | The bar appears, focused, as with Alt+Space. |
+| 3 | Right-click the tray icon. | The menu lists "Open quickbar", "Launch at login" (checked by default), "Open settings", and "Quit". |
+| 4 | Choose "Open quickbar". | The bar appears. |
+| 5 | Choose "Open settings". | `settings.json` opens in the default editor. |
+| 6 | Start `quickbar.exe` a second time while the first runs. | The existing bar appears and no second process or tray icon is created (Task Manager shows one quickbar). |
+| 7 | With the bar hidden, start `quickbar.exe` again. | The bar appears; still one process. |
+| 8 | Open Task Manager, Startup apps. | quickbar is listed and enabled while "Launch at login" is checked. |
+| 9 | Uncheck "Launch at login" in the tray menu. | quickbar is gone from Startup apps (or shown as disabled or absent in the registry key `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`); `settings.json` has `"launchAtLogin": false` and every other key is unchanged, custom keys included. |
+| 10 | Check it again, then sign out and back in. | quickbar starts on its own and the tray icon is there; `settings.json` has `"launchAtLogin": true`. |
+| 11 | Set `"launchAtLogin": false` by hand, quit and start quickbar. | The tray item is unchecked and quickbar is not in Startup apps. Set it back to `true`. |
+| 12 | Press Alt+Space on Windows 11. | The bar shows the Mica backdrop (the wallpaper tint shows through the panel). |
+| 13 | Press Alt+Space on Windows 10 (1809 or later). | The bar shows the acrylic blur behind a translucent panel. |
+| 14 | Hold another program's use of Alt+Space (for example start a second tool that registers it), then start quickbar. | A balloon says "Alt+Space is in use by another app. Change it in settings."; the log has a warning; the tray menu still works and "Quit" exits. |
+| 15 | Choose "Quit" from the tray menu. | quickbar exits and no process is left; the tray icon disappears. |
+

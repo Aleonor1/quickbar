@@ -44,3 +44,7 @@ As a user, quickbar is always there after I log in, never runs twice, and I can 
 5. A failed hotkey registration does not crash the app (the error path is a log and a notification).
 6. Windows target clippy clean; `docs/manual-test.md` and `README.md` updated.
 7. Gates and test quality gate green.
+
+## Delivery log
+
+- 2026-12-13 impl-QB-7: In Progress on branch `story/QB-7-tray-autostart-shell` (standing approval from Aleonor1 covers the routine writes).

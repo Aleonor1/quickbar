@@ -41,7 +41,7 @@ Reloading re-applies only some keys. The rest are read when quickbar starts, so 
 | `webSearchName`, `webSearchUrl`, `fileRoots`, `fileExcludes`, `fileMaxEntries`, `clipboardHistorySize` | After a restart of quickbar |
 | `launchAtLogin` | After a restart when edited in the file; the tray menu checkbox applies it at once |
 
-The footer says "Settings reloaded" whenever the file was read without problems, whichever keys you changed.
+The footer says "Settings reloaded" whenever there was no problem with the file or the hotkey, whichever keys you changed.
 
 ## Install
 

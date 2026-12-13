@@ -17,18 +17,28 @@ pub fn start(provider: Arc<AppsProvider>, app: AppHandle) {
 
 #[cfg(windows)]
 fn index_forever(provider: &AppsProvider, app: &AppHandle) {
-    use quickbar_core::apps::{merge, parse_start_apps, scan_shortcuts, start_menu_roots};
+    use quickbar_core::apps::{parse_start_apps, scan_shortcuts, start_menu_roots, AppsIndexer};
     use std::time::Duration;
 
     const REFRESH: Duration = Duration::from_secs(10 * 60);
+    let mut indexer = AppsIndexer::new();
+    let mut first = true;
     loop {
         let roots = start_menu_roots(std::env::var_os("ProgramData"), std::env::var_os("APPDATA"));
         let shortcuts = scan_shortcuts(&roots);
-        publish(provider, app, merge(shortcuts.clone(), Vec::new()));
-        match get_start_apps() {
-            Ok(json) => publish(provider, app, merge(shortcuts, parse_start_apps(&json))),
-            Err(e) => log::warn!("Get-StartApps: {e}"),
+        if first {
+            // Shortcuts at once; Get-StartApps follows.
+            publish(provider, app, indexer.publish(shortcuts.clone(), None));
+            first = false;
         }
+        let start_apps = match get_start_apps() {
+            Ok(json) => Some(parse_start_apps(&json)),
+            Err(e) => {
+                log::warn!("Get-StartApps: {e}");
+                None
+            }
+        };
+        publish(provider, app, indexer.publish(shortcuts, start_apps));
         std::thread::sleep(REFRESH);
     }
 }

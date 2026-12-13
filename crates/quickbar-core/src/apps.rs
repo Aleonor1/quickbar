@@ -71,6 +71,11 @@ pub fn scan_shortcuts(roots: &[PathBuf]) -> Vec<AppEntry> {
 /// Names that contain one of these (folded) are uninstallers, not apps.
 const UNINSTALLER_WORDS: [&str; 3] = ["uninstall", "uninst", "remove"];
 
+/// Whether a folded app name looks like an uninstaller.
+fn is_uninstaller(folded: &str) -> bool {
+    UNINSTALLER_WORDS.iter().any(|word| folded.contains(word))
+}
+
 const SHORTCUT_EXTENSIONS: [&str; 3] = ["lnk", "url", "appref-ms"];
 
 /// Adds the shortcuts under `dir`, in path order. An unreadable folder is
@@ -99,7 +104,7 @@ fn shortcut_entry(path: PathBuf) -> Option<AppEntry> {
     }
     let name = path.file_stem()?.to_string_lossy().into_owned();
     let folded = fold(&name);
-    if UNINSTALLER_WORDS.iter().any(|word| folded.contains(word)) {
+    if is_uninstaller(&folded) {
         return None;
     }
     Some(AppEntry {
@@ -126,8 +131,12 @@ pub fn parse_start_apps(json: &str) -> Vec<AppEntry> {
 fn start_apps_entry(row: &serde_json::Value) -> Option<AppEntry> {
     let text = |key: &str| row.get(key)?.as_str().filter(|text| !text.is_empty());
     let (name, app_id) = (text("Name")?, text("AppID")?);
+    let folded = fold(name);
+    if is_uninstaller(&folded) {
+        return None;
+    }
     Some(AppEntry {
-        id: format!("app:{}", fold(name)),
+        id: format!("app:{folded}"),
         name: name.into(),
         launch: AppLaunch::AppsFolder(app_id.into()),
         source: AppSource::StartApps,
@@ -142,6 +151,35 @@ pub fn merge(shortcuts: Vec<AppEntry>, start_apps: Vec<AppEntry>) -> Vec<AppEntr
         .chain(start_apps)
         .filter(|entry| seen.insert(entry.id.clone()))
         .collect()
+}
+
+/// Decides what the background indexer publishes: the fresh shortcuts merged
+/// with the last `Get-StartApps` list that succeeded, so a failed or slow
+/// refresh never drops Store apps.
+#[derive(Debug, Default)]
+pub struct AppsIndexer {
+    start_apps: Vec<AppEntry>,
+}
+
+impl AppsIndexer {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The list to publish for `shortcuts`. `start_apps` is the result of
+    /// this cycle's `Get-StartApps` run: `Some` replaces the kept list,
+    /// `None` (not run yet, or it failed) keeps the previous one. Before any
+    /// success the result is the shortcuts alone.
+    pub fn publish(
+        &mut self,
+        shortcuts: Vec<AppEntry>,
+        start_apps: Option<Vec<AppEntry>>,
+    ) -> Vec<AppEntry> {
+        if let Some(fresh) = start_apps {
+            self.start_apps = fresh;
+        }
+        merge(shortcuts, self.start_apps.clone())
+    }
 }
 
 /// The apps provider: an in-memory index a background thread replaces.
@@ -275,8 +313,10 @@ mod tests {
         fs::create_dir_all(root.join("sub")).unwrap();
         for file in [
             "A.lnk",
+            "Éditeur.lnk",
             "sub/B.url",
             "C.appref-ms",
+            "D.LNK",
             "notes.txt",
             "Uninstall A.lnk",
             "sub/Désinstaller Uninst B.LNK",
@@ -285,15 +325,17 @@ mod tests {
             fs::write(root.join(file), "").unwrap();
         }
         let found = scan_shortcuts(std::slice::from_ref(&root));
-        assert_eq!(names(&found), ["A", "C", "B"]);
+        assert_eq!(names(&found), ["A", "C", "D", "B", "Éditeur"]);
         assert_eq!(found[0].id, "app:a");
+        assert_eq!(found[2].launch, AppLaunch::Shortcut(root.join("D.LNK")));
+        assert_eq!(found[4].id, "app:editeur");
         assert_eq!(found[0].source, AppSource::Shortcut);
         assert_eq!(found[0].launch, AppLaunch::Shortcut(root.join("A.lnk")));
         assert_eq!(
             found[1].launch,
             AppLaunch::Shortcut(root.join("C.appref-ms"))
         );
-        assert_eq!(found[2].launch, AppLaunch::Shortcut(root.join("sub/B.url")));
+        assert_eq!(found[3].launch, AppLaunch::Shortcut(root.join("sub/B.url")));
     }
 
     #[test]
@@ -360,6 +402,48 @@ mod tests {
             {"Name":"Blank id","AppID":""},{"Name":7,"AppID":"x!y"},"text",null,
             {"Name":"Kept","AppID":"k!app"}]"#;
         assert_eq!(parse_start_apps(json), [store("Kept", "k!app")]);
+    }
+
+    #[test]
+    fn an_uninstaller_row_of_get_start_apps_is_not_listed() {
+        let json = r#"[{"Name":"Uninstall Foo","AppID":"foo!u"},{"Name":"Désinstaller UNINST","AppID":"x!y"},
+            {"Name":"Foo","AppID":"foo!app"}]"#;
+        assert_eq!(parse_start_apps(json), [store("Foo", "foo!app")]);
+    }
+
+    #[test]
+    fn the_first_pass_publishes_shortcuts_only() {
+        let mut indexer = AppsIndexer::new();
+        let list = indexer.publish(vec![shortcut("Notepad")], None);
+        assert_eq!(names(&list), ["Notepad"]);
+    }
+
+    #[test]
+    fn a_successful_refresh_replaces_the_store_apps() {
+        let mut indexer = AppsIndexer::new();
+        indexer.publish(
+            vec![shortcut("Notepad")],
+            Some(vec![store("Calculator", CALC_ID)]),
+        );
+        let list = indexer.publish(
+            vec![shortcut("Notepad"), shortcut("Paint")],
+            Some(vec![store("Clock", "clock!app")]),
+        );
+        assert_eq!(names(&list), ["Notepad", "Paint", "Clock"]);
+    }
+
+    #[test]
+    fn a_failed_refresh_keeps_the_previous_store_apps() {
+        let mut indexer = AppsIndexer::new();
+        indexer.publish(
+            vec![shortcut("Notepad")],
+            Some(vec![store("Calculator", CALC_ID)]),
+        );
+        let list = indexer.publish(vec![shortcut("Paint")], None);
+        assert_eq!(names(&list), ["Paint", "Calculator"]);
+        // An empty but successful list is a real result: it clears them.
+        let list = indexer.publish(vec![shortcut("Paint")], Some(Vec::new()));
+        assert_eq!(names(&list), ["Paint"]);
     }
 
     #[test]

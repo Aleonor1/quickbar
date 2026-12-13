@@ -48,3 +48,6 @@ As a user, I type part of an app's name and its first result launches it, whethe
 
 - impl-QB-2: In Progress, branch story/QB-2-apps-provider, built on story/QB-1-foundation (early start, QB-1 pull request #1 not yet merged).
 - impl-QB-2: In Review, pull request opened against epic/EPIC-1-quickbar-v1 (QB-1 and QB-3 merged into the branch).
+- 2026-12-13 qa-QB-2: REVISE at 5a7aba90 (criteria 1-6 and 8 PASS, 7 clippy PASS and Windows runtime NOT VERIFIABLE; F1 Major, F2 Minor)
+- 2026-12-13 review-QB-2: REVISE @ 5a7aba9 (F1, F2 Major; F3 Minor)
+- impl-QB-2: round 1 fixes: kept Get-StartApps list across refreshes (AppsIndexer in core), uninstaller filter on Get-StartApps rows, diacritic and upper-case extension scan cases.

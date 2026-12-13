@@ -122,16 +122,6 @@ describe("demo backend", () => {
     });
   });
 
-  it("reopens the bar after a hide, once the run that hid it has finished", async () => {
-    const backend = createDemoBackend(now);
-    const shown = vi.fn();
-    backend.on("shown", shown);
-    await backend.hide();
-    expect(shown).not.toHaveBeenCalled();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(shown).toHaveBeenCalledTimes(1);
-  });
-
   it("records every call and lets tests emit events", async () => {
     const backend = createDemoBackend(now);
     const shown = vi.fn();

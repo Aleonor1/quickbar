@@ -96,8 +96,10 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
   let recent: string[] = [];
   let pending: { id: string; at: number } | null = null;
   let lastQuery = "";
-  const emit = (event: BackendEvent) => handlers.filter((h) => h.event === event).forEach((h) => h.handler());
-  window.__quickbarDemo = { calls, emit };
+  window.__quickbarDemo = {
+    calls,
+    emit: (event) => handlers.filter((h) => h.event === event).forEach((h) => h.handler()),
+  };
   return {
     async search(query) {
       calls.push({ method: "search", args: [query] });
@@ -126,9 +128,6 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
     },
     async hide() {
       calls.push({ method: "hide", args: [] });
-      // A browser has no hotkey: the user reopens the bar at once. In a later
-      // task, so the run that hid it finishes first.
-      setTimeout(() => emit("shown"), 0);
     },
     async resize(height) {
       calls.push({ method: "resize", args: [height] });

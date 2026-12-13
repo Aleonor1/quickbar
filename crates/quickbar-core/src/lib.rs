@@ -14,6 +14,7 @@ pub mod matcher;
 pub mod os;
 pub mod provider;
 pub mod settings;
+pub mod shell;
 pub mod system;
 pub mod text;
 pub mod web;

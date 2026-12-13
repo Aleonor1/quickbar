@@ -31,7 +31,7 @@ test("a plain browser gets the demo backend and the empty-query hint", async ({ 
 test("typing quit lists Quit quickbar and Enter runs it", async ({ page }) => {
   const search = await open(page);
   await search.fill("quit");
-  await expect(page.getByRole("option")).toHaveCount(1);
+  await expect(page.getByRole("option")).toHaveCount(2);
   await expect(page.getByRole("option", { name: /Quit quickbar/ })).toHaveAttribute("aria-selected", "true");
   await search.press("Enter");
   await expect.poll(() => calls(page, "execute")).toEqual([["cmd:quit", false]]);
@@ -42,15 +42,16 @@ test("arrows move and wrap the selection, Shift+Enter runs the alternate, hover 
   const search = await open(page);
   await search.fill("quickbar");
   const options = page.getByRole("option");
-  await expect(options).toHaveCount(3);
+  await expect(options).toHaveCount(4);
   await search.press("ArrowDown");
   await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
   await expect(search).toHaveAttribute("aria-activedescendant", (await options.nth(1).getAttribute("id"))!);
   await search.press("ArrowDown");
   await search.press("ArrowDown");
+  await search.press("ArrowDown");
   await expect(options.nth(0)).toHaveAttribute("aria-selected", "true");
   await search.press("ArrowUp");
-  await expect(options.nth(2)).toHaveAttribute("aria-selected", "true");
+  await expect(options.nth(3)).toHaveAttribute("aria-selected", "true");
 
   await search.fill("raport");
   await search.press("Shift+Enter");
@@ -92,11 +93,12 @@ test("showing the window clears, focuses, and lists recent items", async ({ page
   await expect(page.getByRole("option", { name: /Google Chrome/ })).toBeVisible();
 });
 
-test("no results, confirm, and error states show in the list and the footer", async ({ page }) => {
+test("only the web fallback, confirm, and error states show in the list and the footer", async ({ page }) => {
   await page.clock.install();
   const search = await open(page);
   await search.fill("zzz");
-  await expect(page.getByText("No results")).toBeVisible();
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await expect(page.getByRole("option", { name: /Search Google for "zzz"/ })).toBeVisible();
 
   await search.fill("restart");
   await search.press("Enter");
@@ -121,15 +123,54 @@ test("the window height follows the rows, at most 8, and the list scrolls", asyn
   // Panel chrome 18 + input 56 + one 48 px line + footer 28.
   await expect.poll(() => lastHeight(page)).toBe(150);
   await search.fill("quickbar");
-  await expect.poll(() => lastHeight(page)).toBe(18 + 56 + 3 * 48 + 28);
+  await expect.poll(() => lastHeight(page)).toBe(18 + 56 + 4 * 48 + 28);
   await search.fill("o");
-  await expect(page.getByRole("option")).toHaveCount(9);
+  await expect(page.getByRole("option")).toHaveCount(10);
   await expect.poll(() => lastHeight(page)).toBe(18 + 56 + 8 * 48 + 28);
   const list = page.getByRole("listbox", { name: "Results" });
   expect(await list.evaluate((el) => el.clientHeight)).toBe(8 * 48);
   await search.press("ArrowUp");
-  await expect(page.getByRole("option").nth(8)).toBeInViewport();
+  await expect(page.getByRole("option").nth(9)).toBeInViewport();
   expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+});
+
+test("J4: any text ends with a web search for the text as typed, and Enter on it runs at once", async ({ page }) => {
+  const search = await open(page);
+  await search.fill("ce mai faci & 100%");
+  const options = page.getByRole("option");
+  await expect(options.last()).toHaveText(/Search Google for "ce mai faci & 100%"/);
+  await expect(options.last()).toHaveText(/www\.google\.com/);
+  await search.fill("restart");
+  await expect(options).toHaveCount(2);
+  await expect(options.first()).toHaveText(/Restart/);
+  await expect(options.last()).toHaveText(/Search Google for "restart"/);
+  await search.fill("Zzz Întrebare");
+  await expect(options).toHaveCount(1);
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await expect(options.first()).toHaveText(/Search Google for "Zzz Întrebare"/);
+  await search.press("Enter");
+  await expect.poll(() => calls(page, "execute")).toEqual([["web:search", false]]);
+  await expect.poll(() => calls(page, "hide")).toHaveLength(1);
+  await search.fill("");
+  await expect(options).toHaveCount(0);
+});
+
+test("J5: Enter on Restart asks in the footer and keeps the bar open, a second Enter runs it", async ({ page }) => {
+  await page.clock.install();
+  const search = await open(page);
+  await search.fill("restart");
+  await expect(page.getByRole("option", { name: /Restart/ })).toHaveAttribute("aria-selected", "true");
+  await search.press("Enter");
+  await expect(page.locator("footer")).toHaveText("Press Enter again to restart");
+  expect(await calls(page, "hide")).toEqual([]);
+  expect(await calls(page, "execute")).toEqual([["sys:restart", false]]);
+  await page.clock.fastForward(700);
+  await search.press("Enter");
+  await expect.poll(() => calls(page, "execute")).toEqual([
+    ["sys:restart", false],
+    ["sys:restart", false],
+  ]);
+  await expect.poll(() => calls(page, "hide")).toHaveLength(1);
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -138,10 +179,10 @@ for (const colorScheme of ["light", "dark"] as const) {
     const search = await open(page);
     await expectNoSeriousA11yIssues(page);
     await search.fill("o");
-    await expect(page.getByRole("option")).toHaveCount(9);
+    await expect(page.getByRole("option")).toHaveCount(10);
     await expectNoSeriousA11yIssues(page);
     await search.fill("zzz");
-    await expect(page.getByText("No results")).toBeVisible();
+    await expect(page.getByRole("option", { name: /Search Google for "zzz"/ })).toBeVisible();
     await expectNoSeriousA11yIssues(page);
   });
 }
@@ -149,7 +190,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 test("a double or held Enter on a confirm item asks once and runs nothing", async ({ page }) => {
   const search = await open(page);
   await search.fill("restart");
-  await expect(page.getByRole("option")).toHaveCount(1);
+  await expect(page.getByRole("option")).toHaveCount(2);
   // Two presses in one task: the second arrives while the first is in flight.
   await search.evaluate((input) => {
     for (let i = 0; i < 2; i++) {

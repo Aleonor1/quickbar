@@ -123,16 +123,16 @@ test("Escape after a confirm clears the message and the query", async ({ page })
   expect(await calls(page, "hide")).toEqual([]);
 });
 
-test("arrows wrap through three rows", async ({ page }) => {
+test("arrows wrap through four rows", async ({ page }) => {
   const search = await open(page);
   await search.fill("quickbar");
   const options = page.getByRole("option");
-  await expect(options).toHaveCount(3);
+  await expect(options).toHaveCount(4);
   await search.press("ArrowDown");
   await search.press("ArrowUp");
   await search.press("ArrowUp");
-  await expect(options.nth(2)).toHaveAttribute("aria-selected", "true");
-  await expect(search).toHaveAttribute("aria-activedescendant", (await options.nth(2).getAttribute("id"))!);
+  await expect(options.nth(3)).toHaveAttribute("aria-selected", "true");
+  await expect(search).toHaveAttribute("aria-activedescendant", (await options.nth(3).getAttribute("id"))!);
 });
 
 test("an index update keeps the selected row, a new query selects the first", async ({ page }) => {
@@ -154,7 +154,8 @@ test("axe finds no serious or critical issue on the confirm and no-results scree
   const confirm = await new AxeBuilder({ page }).analyze();
   expect(confirm.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
   await search.fill("zzz");
-  await expect(page.getByText("No results")).toBeVisible();
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await expect(page.getByRole("option", { name: /Search Google for "zzz"/ })).toBeVisible();
   const none = await new AxeBuilder({ page }).analyze();
   expect(none.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
 });

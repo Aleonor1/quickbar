@@ -1,7 +1,7 @@
 ---
 id: QB-4
 title: Web search and system commands
-status: Ready
+status: Done
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-1]
@@ -47,3 +47,18 @@ As a user, I can search the web or control my PC from the same bar, without fear
 ## UI Notes
 
 No new component. The footer message for `confirm` is QB-1's; the copy comes from the core.
+
+## Delivery log
+
+- 2026-12-13 impl-QB-4: In Progress. Branch story/QB-4-web-and-system from epic/EPIC-1-quickbar-v1 plus story/QB-1-foundation (57aaa80); standing approval from Aleonor1 for routine writes.
+- 2026-12-13 impl-QB-4: In Review. Pull request #3 opened against epic/EPIC-1-quickbar-v1 (routine write under the standing approval from Aleonor1).
+- 2026-12-13 review-QB-4: review PASS on d7fd4b8 (Minors: Sleep hides after wake, stale test titles); Windows-only paths NOT VERIFIABLE here; waits for qa-QB-4 and ui-QB-4 on the same head.
+- 2026-12-13 qa-QB-4: acceptance PASS on d7fd4b8 (criteria 1 to 8; Windows-only behaviour NOT VERIFIABLE here, manual rows 1 to 12; ticket ambiguity on the file-extension list recorded as Minor); mutations red.
+- ui-QB-4 (ui tester), head d7fd4b8: UI verdict PASS on the UI-testable scope (charters C1 to C8 PASS, axe clean, mutations red, probes green twice); Windows-only rows NOT VERIFIABLE here (manual rows 4 to 8, 10 to 12). Minor finding: manual-test rows 9 and 11 wording. Verdict recorded on PR 3.
+- 2026-12-13 impl-QB-4: round 1 fixes: sleep after a short delay on its own thread, more file extensions rejected by as_url, titles and manual-test rows. Merged epic 0066777.
+- 2026-12-13 impl-QB-4: round 1 follow-up: ai, rs, and sh removed from the rejected extensions so claude.ai, docs.rs, and bun.sh open as addresses.
+- 2026-12-13 impl-QB-4: merged epic 9f9bffd (QB-2); no other change.
+- 2026-12-13 qa-QB-4: acceptance PASS on 49887b2 (new as_url cases red without the change, sleep on a thread read, merges unchanged) and on e138852 (epic sync only, web and system tests 20 passed); Windows-only behaviour NOT VERIFIABLE here.
+- 2026-12-13 review-QB-4: PASS on 49887b2 (Sleep hides first, test titles fixed, extension list widened with ai, rs, sh kept as addresses, Windows clippy clean) and on e138852 (sync-only merge of epic 9f9bffd, QB-4 sources unchanged).
+- 2026-12-13 ui-QB-4: PASS on 49887b2 (full e2e 39, charters and axe green; address row covered by core as_url tests and manual row 3) and on e138852 (sync-only, launcher spec 13 passed).
+- 2026-12-13 coordinator: merged into epic/EPIC-1-quickbar-v1 as 363ebf8 (PR #3, qa, review and ui PASS on e138852; coverage gate re-run PASS, diff lines 432/432). Done.

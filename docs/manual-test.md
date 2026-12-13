@@ -46,6 +46,19 @@ Do the sleep and Recycle Bin steps on a PC where you can wake it and where the b
 | 14 | Press Enter once, then Esc. | The footer says "Press Enter again to sign out" and nothing happens to the PC. |
 | 15 | Change `webSearchName` and `webSearchUrl` in `settings.json` to another engine, quit and start quickbar, and type any text. | The last row names the new engine and its host. Reloading settings does not change it: restart quickbar. |
 
+## QB-2 Apps provider
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Start quickbar, show the bar at once, and type the name of a classic desktop app from the Start menu (for example `notepad`). | The app is listed with the subtitle "Application", within a second of starting quickbar. |
+| 2 | Press Enter on it. | The app starts and the bar hides. |
+| 3 | Type the name of a Store app (for example `calculator`) a few seconds after startup, and press Enter. | "Calculator" is listed and starts through `explorer.exe`; no console window flashes. |
+| 4 | Type `uninstall`. | No Start menu uninstaller shortcut is listed. |
+| 5 | With a classic app selected, press Shift+Enter. | Explorer opens with the shortcut file selected. A Store app has no alternate action: Shift+Enter starts it. |
+| 6 | Type `chr`, run "Google Chrome" (or any app that is not first), reopen the bar, and type `chr` again. | The app you ran is now first. |
+| 7 | Install a new classic app or Store app, wait up to 10 minutes without restarting quickbar, and type its name. | It is listed, and a list already on screen refreshes by itself. |
+| 8 | Disable PowerShell (for example rename `powershell.exe` in a test VM) and restart quickbar. | Classic apps still list; Store-only apps do not; the log has a "Get-StartApps" warning and nothing crashes. |
+
 ## QB-7 Tray, launch at login, single instance, window effects
 
 | # | Step | Expected |

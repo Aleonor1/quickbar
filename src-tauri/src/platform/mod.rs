@@ -1,6 +1,8 @@
 //! OS adapters, one file per concern, each behind `#[cfg(windows)]` with a
 //! fallback elsewhere so Linux builds and tests run.
 
+pub mod apps;
+
 use std::process::Command;
 
 pub mod power;

@@ -57,3 +57,4 @@ No new component. The footer message for `confirm` is QB-1's; the copy comes fro
 - ui-QB-4 (ui tester), head d7fd4b8: UI verdict PASS on the UI-testable scope (charters C1 to C8 PASS, axe clean, mutations red, probes green twice); Windows-only rows NOT VERIFIABLE here (manual rows 4 to 8, 10 to 12). Minor finding: manual-test rows 9 and 11 wording. Verdict recorded on PR 3.
 - 2026-12-13 impl-QB-4: round 1 fixes: sleep after a short delay on its own thread, more file extensions rejected by as_url, titles and manual-test rows. Merged epic 0066777.
 - 2026-12-13 impl-QB-4: round 1 follow-up: ai, rs, and sh removed from the rejected extensions so claude.ai, docs.rs, and bun.sh open as addresses.
+- 2026-12-13 impl-QB-4: merged epic 9f9bffd (QB-2); no other change.

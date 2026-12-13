@@ -168,19 +168,20 @@ impl FileIndex {
     /// the roots, under an excluded or hidden path, or to something that is
     /// gone from disk changes nothing.
     pub fn apply(&mut self, change: FsChange) -> bool {
-        let ops = self.prepare(change);
+        let ops = self.prepare(change, &[]);
         self.commit(ops)
     }
 
     /// Reads the disk for what `change` means for the index, without
-    /// touching the index: the slow half of `apply`.
-    fn prepare(&self, change: FsChange) -> Vec<Op> {
+    /// touching the index: the slow half of `apply`. `pending` are the steps
+    /// of earlier changes in the same batch, which are not committed yet.
+    fn prepare(&self, change: FsChange, pending: &[Op]) -> Vec<Op> {
         match change {
-            FsChange::Created(path) | FsChange::Modified(path) => self.add(&path),
+            FsChange::Created(path) | FsChange::Modified(path) => self.add(&path, pending),
             FsChange::Removed(path) => vec![Op::Remove(path)],
             FsChange::Renamed(from, to) => {
                 let mut ops = vec![Op::Remove(from)];
-                ops.extend(self.add(&to));
+                ops.extend(self.add(&to, &ops));
                 ops
             }
         }
@@ -235,15 +236,19 @@ impl FileIndex {
 
     /// The steps to index `path`, and what is below it when it is a folder
     /// not indexed yet (a folder moved in from elsewhere arrives as one
-    /// event).
-    fn add(&self, path: &Path) -> Vec<Op> {
+    /// event). A folder an earlier step of the batch removes counts as not
+    /// indexed, so a folder removed and created again is scanned again.
+    fn add(&self, path: &Path, pending: &[Op]) -> Vec<Op> {
         let Some(depth) = self.rules.depth_of(path) else {
             return Vec::new();
         };
         let Some(entry) = entry_at(path) else {
             return Vec::new();
         };
-        let scan = entry.is_dir && !self.slots.contains(path);
+        let removed = pending
+            .iter()
+            .any(|op| matches!(op, Op::Remove(gone) if path.starts_with(gone)));
+        let scan = entry.is_dir && (removed || !self.slots.contains(path));
         let mut ops = vec![Op::Put(entry)];
         if scan {
             ops.extend(self.scan(path, depth));
@@ -366,10 +371,12 @@ impl FileProvider {
     pub fn apply(&self, changes: Vec<FsChange>) -> bool {
         let ops: Vec<Op> = {
             let index = self.index.read().unwrap();
-            changes
-                .into_iter()
-                .flat_map(|change| index.prepare(change))
-                .collect()
+            let mut ops = Vec::new();
+            for change in changes {
+                let more = index.prepare(change, &ops);
+                ops.extend(more);
+            }
+            ops
         };
         self.index.write().unwrap().commit(ops)
     }
@@ -1070,5 +1077,16 @@ mod tests {
             slot("/a/b", "x").partial_cmp(&slot("/a/c", "x")),
             Some(Ordering::Less)
         );
+    }
+
+    #[test]
+    fn a_folder_removed_and_created_in_one_batch_keeps_its_contents() {
+        let root = temp_dir("files-recreated");
+        touch(&root, "d/f.txt");
+        let provider = provider_with(build(&root, 100), None);
+        let d = root.join("d");
+        provider.apply(vec![FsChange::Removed(d.clone()), FsChange::Created(d)]);
+        assert_eq!(titles(&search(&provider, "f.txt")), ["f.txt"]);
+        assert_eq!(titles(&search(&provider, "d")), ["d"]);
     }
 }

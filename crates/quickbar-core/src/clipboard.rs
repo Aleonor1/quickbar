@@ -200,10 +200,21 @@ fn title_of(text: &str) -> String {
 }
 
 /// The log line for a failed execute of result `id`. A clipboard id is
-/// derived from a copied text, so it never reaches a log.
+/// derived from a copied text, and a web message embeds the typed address or
+/// search URL, so neither reaches a log.
 pub fn execute_log_line(id: &str, message: &str) -> String {
     if id.starts_with("clip:") {
         format!("execute clip:<redacted>: {message}")
+    } else if id.starts_with("web:") {
+        // The message is "Could not open <target>: <error>" and a target has
+        // no whitespace; any other shape is dropped whole.
+        match message
+            .strip_prefix("Could not open ")
+            .and_then(|rest| rest.split_once(": "))
+        {
+            Some((_, error)) => format!("execute {id}: {error}"),
+            None => format!("execute {id}"),
+        }
     } else {
         format!("execute {id}: {message}")
     }

@@ -110,6 +110,7 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
   const handlers: { event: BackendEvent; handler: () => void }[] = [];
   let recent: string[] = [];
   let pending: { id: string; at: number } | null = null;
+  let lastQuery = "";
   window.__quickbarDemo = {
     calls,
     emit: (event) => handlers.filter((h) => h.event === event).forEach((h) => h.handler()),
@@ -118,6 +119,9 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
     async search(query) {
       calls.push({ method: "search", args: [query] });
       const words = fold(query).split(/\s+/).filter(Boolean);
+      // Like the engine, a confirm holds only while the same query is shown.
+      if (words.join(" ") !== lastQuery) pending = null;
+      lastQuery = words.join(" ");
       if (!words.length) {
         return recent.map((id) => DEMO_ENTRIES.find((e) => e.item.id === id)!.item);
       }

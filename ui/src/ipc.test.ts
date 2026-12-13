@@ -125,6 +125,18 @@ describe("demo backend", () => {
     expect(await backend.execute(restart.item.id, false)).toEqual(ask);
   });
 
+  it("drops a pending confirm when the query changes", async () => {
+    const backend = createDemoBackend(now);
+    const ask = { status: "confirm", message: "Press Enter again to restart", keepOpen: true };
+    await backend.search("restart");
+    expect(await backend.execute("sys:restart", false)).toEqual(ask);
+    await backend.search("restartx");
+    await backend.search("Restart");
+    expect(await backend.execute("sys:restart", false)).toEqual(ask);
+    await backend.search(" restart ");
+    expect(await backend.execute("sys:restart", false)).toEqual({ status: "done", message: null, keepOpen: false });
+  });
+
   it("reports errors and unknown ids", async () => {
     const backend = createDemoBackend(now);
     const broken = DEMO_ENTRIES.find((entry) => entry.error)!;

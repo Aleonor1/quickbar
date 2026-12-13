@@ -1,7 +1,7 @@
 ---
 id: QB-4
 title: Web search and system commands
-status: In Review
+status: Done
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-1]
@@ -58,3 +58,7 @@ No new component. The footer message for `confirm` is QB-1's; the copy comes fro
 - 2026-12-13 impl-QB-4: round 1 fixes: sleep after a short delay on its own thread, more file extensions rejected by as_url, titles and manual-test rows. Merged epic 0066777.
 - 2026-12-13 impl-QB-4: round 1 follow-up: ai, rs, and sh removed from the rejected extensions so claude.ai, docs.rs, and bun.sh open as addresses.
 - 2026-12-13 impl-QB-4: merged epic 9f9bffd (QB-2); no other change.
+- 2026-12-13 qa-QB-4: acceptance PASS on 49887b2 (new as_url cases red without the change, sleep on a thread read, merges unchanged) and on e138852 (epic sync only, web and system tests 20 passed); Windows-only behaviour NOT VERIFIABLE here.
+- 2026-12-13 review-QB-4: PASS on 49887b2 (Sleep hides first, test titles fixed, extension list widened with ai, rs, sh kept as addresses, Windows clippy clean) and on e138852 (sync-only merge of epic 9f9bffd, QB-4 sources unchanged).
+- 2026-12-13 ui-QB-4: PASS on 49887b2 (full e2e 39, charters and axe green; address row covered by core as_url tests and manual row 3) and on e138852 (sync-only, launcher spec 13 passed).
+- 2026-12-13 coordinator: merged into epic/EPIC-1-quickbar-v1 as 363ebf8 (PR #3, qa, review and ui PASS on e138852; coverage gate re-run PASS, diff lines 432/432). Done.

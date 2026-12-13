@@ -5,13 +5,13 @@ use crate::matcher::{Match, Query, Tier};
 use crate::provider::{Candidate, Provider};
 
 /// Extensions that make a dotted word a file name, not an address.
-const FILE_EXTENSIONS: [&str; 76] = [
+const FILE_EXTENSIONS: [&str; 73] = [
     "txt", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "png", "jpg", "jpeg", "gif", "zip",
-    "exe", "md", "json", "csv", "html", "htm", "xml", "css", "js", "mjs", "ts", "tsx", "jsx", "rs",
-    "py", "java", "cs", "go", "rb", "php", "sql", "sh", "bat", "cmd", "ps1", "log", "ini", "cfg",
-    "conf", "toml", "yaml", "yml", "svg", "webp", "bmp", "ico", "tif", "tiff", "heic", "mp3",
-    "wav", "flac", "ogg", "m4a", "mp4", "mov", "avi", "mkv", "webm", "iso", "msi", "dll", "lnk",
-    "7z", "rar", "tar", "gz", "rtf", "odt", "ods", "epub", "psd", "ai",
+    "exe", "md", "json", "csv", "html", "htm", "xml", "css", "js", "mjs", "ts", "tsx", "jsx", "py",
+    "java", "cs", "go", "rb", "php", "sql", "bat", "cmd", "ps1", "log", "ini", "cfg", "conf",
+    "toml", "yaml", "yml", "svg", "webp", "bmp", "ico", "tif", "tiff", "heic", "mp3", "wav",
+    "flac", "ogg", "m4a", "mp4", "mov", "avi", "mkv", "webm", "iso", "msi", "dll", "lnk", "7z",
+    "rar", "tar", "gz", "rtf", "odt", "ods", "epub", "psd",
 ];
 
 /// The search URL for `query`: every `{query}` in `template` becomes the
@@ -192,6 +192,9 @@ mod tests {
     #[test]
     fn as_url_prefixes_a_bare_host_with_https() {
         assert_eq!(as_url("github.com").as_deref(), Some("https://github.com"));
+        for host in ["claude.ai", "docs.rs", "bun.sh"] {
+            assert_eq!(as_url(host), Some(format!("https://{host}")), "{host}");
+        }
         assert_eq!(as_url("x.ro/a?b=1").as_deref(), Some("https://x.ro/a?b=1"));
         assert_eq!(
             as_url("crates.io/serde?x=1#top").as_deref(),
@@ -246,7 +249,7 @@ mod tests {
             "example.c0m",
             "ftp://example.com",
             "notes.html",
-            "main.rs",
+            "main.go",
             "app.py",
             "config.yml",
             "Node.JS",

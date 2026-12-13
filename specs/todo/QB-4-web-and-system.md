@@ -1,7 +1,7 @@
 ---
 id: QB-4
 title: Web search and system commands
-status: In Progress
+status: In Review
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-1]
@@ -51,3 +51,4 @@ No new component. The footer message for `confirm` is QB-1's; the copy comes fro
 ## Delivery log
 
 - 2026-12-13 impl-QB-4: In Progress. Branch story/QB-4-web-and-system from epic/EPIC-1-quickbar-v1 plus story/QB-1-foundation (57aaa80); standing approval from Aleonor1 for routine writes.
+- 2026-12-13 impl-QB-4: In Review. Pull request #3 opened against epic/EPIC-1-quickbar-v1 (routine write under the standing approval from Aleonor1).

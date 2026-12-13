@@ -34,14 +34,17 @@ Do the sleep and Recycle Bin steps on a PC where you can wake it and where the b
 | 2 | Press Enter on that row. | The default browser opens a Google search for exactly `ce mai faci & 100%`, and the bar hides. Type `școală`: the search is for `școală`, accents kept. |
 | 3 | Type `github.com`. | The first row is `Open https://github.com`; the web search row is still last. Enter opens github.com in the default browser. |
 | 4 | Type `lock` and press Enter. | The first row is Lock. The PC locks at once, with no confirmation. Unlock it. |
-| 5 | Type `sleep` and press Enter. | The first row is Sleep. The PC goes to sleep at once, with no confirmation (not hibernate). Wake it and show the bar: it still works. |
+| 5 | Type `sleep` and press Enter. | The first row is Sleep. The bar hides first, then the PC goes to sleep with no confirmation (not hibernate). The bar is not showing when you wake the PC; show it again and it still works. |
 | 6 | Put a file in the Recycle Bin. Type `trash` and press Enter. | The first row is Empty Recycle Bin. The footer says "Press Enter again to empty the Recycle Bin" and the bar stays open. |
 | 7 | Press Enter again within 5 seconds. | The Recycle Bin is empty, with no Windows dialog and no sound, and the bar hides. Run the command again on the empty bin: no error appears. |
 | 8 | Type `reboot`. | Restart is the first row. Press Enter once: the footer says "Press Enter again to restart" and the PC does not restart. |
-| 9 | Press Esc, then Esc again, and wait 10 seconds. | The first Esc clears the text, the second hides the bar. The PC did not restart. |
+| 9 | Press Esc, then Esc again. | The first Esc clears the text, the second hides the bar. The PC does not restart. |
 | 10 | Show the bar, type `restart`, press Enter, wait 6 seconds, press Enter. | The footer asks again instead of restarting (the confirmation lasts 5 seconds). |
-| 11 | Type `power`, then `log off`. | `power` lists Shut down first and `log off` lists Sign out first. Press Enter on each once and Esc: the footer asks, nothing happens. |
-| 12 | Change `webSearchName` and `webSearchUrl` in `settings.json` to another engine, quit and start quickbar, and type any text. | The last row names the new engine and its host. Reloading settings does not change it: restart quickbar. |
+| 11 | Type `power`. | Shut down is the first row. |
+| 12 | Press Enter once, then Esc. | The footer says "Press Enter again to shut down" and nothing happens to the PC. |
+| 13 | Type `log off`. | Sign out is the first row. |
+| 14 | Press Enter once, then Esc. | The footer says "Press Enter again to sign out" and nothing happens to the PC. |
+| 15 | Change `webSearchName` and `webSearchUrl` in `settings.json` to another engine, quit and start quickbar, and type any text. | The last row names the new engine and its host. Reloading settings does not change it: restart quickbar. |
 
 ## QB-3 Calculator
 

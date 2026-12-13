@@ -123,7 +123,7 @@ test("Escape after a confirm clears the message and the query", async ({ page })
   expect(await calls(page, "hide")).toEqual([]);
 });
 
-test("arrows wrap through three rows", async ({ page }) => {
+test("arrows wrap through four rows", async ({ page }) => {
   const search = await open(page);
   await search.fill("quickbar");
   const options = page.getByRole("option");

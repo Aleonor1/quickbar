@@ -21,8 +21,10 @@ pub const MAX_DEPTH: usize = 12;
 /// A file modified within this many seconds gets the recency bonus (7 days).
 pub const RECENT_SECS: u64 = 7 * 24 * 60 * 60;
 /// The most candidates one search hands to the engine, which applies learned
-/// picks and frecency to them. A query with more newer matches than this can
-/// still drop a file the user picked before (an accepted v1 trade-off).
+/// picks and frecency to them. A file the user picked before can still be
+/// dropped when more than this many matches rank before it in the provider's
+/// order: a better match, or an equal match that is recent or has a shorter
+/// path (an accepted v1 trade-off).
 const MAX_CANDIDATES: usize = 1000;
 /// Added to the order of a recently modified file: above any path length term.
 const RECENT_BONUS: u32 = 1_000_000_000;
@@ -994,37 +996,45 @@ mod tests {
         );
     }
 
+    /// Each provider's result sits between a better and a worse matching file
+    /// of the same tier, so a score raised or lowered by any provider shows.
     #[test]
     fn a_file_and_a_same_tier_result_of_every_other_provider_rank_by_match() {
         let root = temp_dir("files-vs-providers");
-        for name in [
-            "notes",
-            "quit.sh",
-            "rest.c",
-            "clear clipboard history log.txt",
-        ] {
-            set_modified(&touch(&root, name), NOW - 30 * DAY);
+        let expected = [
+            ("note", ["notes", "Notepad", "notepad notes.txt"]),
+            (
+                "quit",
+                ["quit.sh", "Quit quickbar", "quit quickbar log.txt"],
+            ),
+            ("rest", ["rest.c", "Restart", "restart log.txt"]),
+            (
+                "clear",
+                [
+                    "clear.txt",
+                    "Clear clipboard history",
+                    "clear clipboard history log.txt",
+                ],
+            ),
+        ];
+        for (_, [better, _, worse]) in expected {
+            for name in [better, worse] {
+                set_modified(&touch(&root, name), NOW - 30 * DAY);
+            }
         }
         let mut engine = engine_with_apps(&root, &["Notepad"]);
         engine.add_provider(Box::new(CommandsProvider::new()));
         engine.add_provider(Box::new(SystemProvider::new()));
         engine.add_provider(Box::new(ClipboardProvider::new(50, Box::new(|| NOW))));
-        let found: Vec<Vec<String>> = ["note", "quit", "rest", "clear"]
-            .into_iter()
-            .map(|query| {
-                let results = engine.search(query).into_iter().take(2);
-                results.map(|r| r.title).collect()
-            })
-            .collect();
-        assert_eq!(
-            found,
-            [
-                ["notes", "Notepad"],
-                ["quit.sh", "Quit quickbar"],
-                ["rest.c", "Restart"],
-                ["Clear clipboard history", "clear clipboard history log.txt"]
-            ]
-        );
+        for (query, titles) in expected {
+            let found: Vec<String> = engine
+                .search(query)
+                .into_iter()
+                .take(3)
+                .map(|r| r.title)
+                .collect();
+            assert_eq!(found, titles, "query {query:?}");
+        }
     }
 
     #[test]

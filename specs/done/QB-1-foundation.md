@@ -1,7 +1,7 @@
 ---
 id: QB-1
 title: "Foundation: engine, matching, ranking, resident window, search UI"
-status: In Review
+status: Done
 effort: LARGE
 epic: EPIC-1
 depends_on: []
@@ -91,3 +91,4 @@ None. QB-2 to QB-7 depend on this story.
 - 2026-12-13 qa-QB-1: PASS on 0533d72; hotkey policy, hide guard, and confirm pause re-checked by mutation.
 - 2026-12-13 ui-QB-1: UI test on 0533d727f77eebd4586a7ab18caa8ca1c9fbc95e: PASS for the browser journeys (F1 and F3 closed; 11 round-3 journeys green on two full runs, 35 passed; axe 0 serious or critical). Windows shell checks are not verifiable in the browser. Standing approval from Aleonor1 covers this routine write; not committed by the tester.
 - 2026-12-13 review-QB-1: Final code review on 0533d727f77eebd4586a7ab18caa8ca1c9fbc95e: PASS, ready for a human to merge (QA and UI PASS on the same head; 1 Minor accepted as a follow-up: the demo backend never emits `shown` after a hiding run). Quality gate re-run: coverage PASS (diff lines and branches 100%), hygiene PASS. Final review: `.claude/skills-pack/.run-notes/QB-1/final-review.md`. Standing approval from Aleonor1 covers this routine write; not committed (the reviewer does not commit to the implementer's branch).
+- 2026-12-13 coordinator: merged into epic/EPIC-1-quickbar-v1 as 2279ec1 (PR #1, QA, UI and review PASS on 3c51e07; coverage gate re-run PASS). Done.

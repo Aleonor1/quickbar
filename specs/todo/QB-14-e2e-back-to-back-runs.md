@@ -1,7 +1,7 @@
 ---
 id: QB-14
 title: A second end-to-end run straight after the first cannot start its web server
-status: In Progress
+status: In Review
 type: bug
 severity: P2
 effort: SMALL
@@ -45,3 +45,8 @@ When Playwright finishes it stops the `webServer` process (`npx vite --port 1420
 ## Hand-over
 
 (None)
+
+## Delivery log
+
+- 2026-12-13 impl-QB-14: In Progress on branch `story/QB-14-e2e-back-to-back-runs` (standing approval from Aleonor1 covers the routine writes).
+- 2026-12-13 impl-QB-14: In Review, local pull request #11 (`story/QB-14-e2e-back-to-back-runs` into `epic/EPIC-1-quickbar-v1`), gates green (standing approval from Aleonor1 covers this routine write).

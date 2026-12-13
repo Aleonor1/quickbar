@@ -42,3 +42,13 @@ Do the sleep and Recycle Bin steps on a PC where you can wake it and where the b
 | 10 | Show the bar, type `restart`, press Enter, wait 6 seconds, press Enter. | The footer asks again instead of restarting (the confirmation lasts 5 seconds). |
 | 11 | Type `power`, then `log off`. | `power` lists Shut down first and `log off` lists Sign out first. Press Enter on each once and Esc: the footer asks, nothing happens. |
 | 12 | Change `webSearchName` and `webSearchUrl` in `settings.json` to another engine, quit and start quickbar, and type any text. | The last row names the new engine and its host. Reloading settings does not change it: restart quickbar. |
+
+## QB-3 Calculator
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Show the bar and type `12*7+3`. | The first result is `= 87` with the subtitle "Calculator · Enter to copy", above any app match. |
+| 2 | Press Enter, then paste into Notepad with Ctrl+V. | The bar hides and Notepad receives `87`. |
+| 3 | Type `10,5*2`, press Enter, paste. | `21` is pasted. |
+| 4 | Type `1/0`, then `2+`, then `chrome`. | No calculator result appears for any of them. |
+| 5 | Type `calc`, run the Windows Calculator app, then show the bar with an empty query. | The calculator answer from step 1 is not listed as a recent item. |

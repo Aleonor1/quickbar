@@ -1,7 +1,7 @@
 ---
 id: QB-13
 title: README over-promises settings reload; the Windows checklist has no epic journeys
-status: To Do
+status: In Progress
 type: bug
 severity: P3
 effort: SMALL

@@ -87,7 +87,9 @@ fn internal(
             state.engine.set_settings(settings);
             hotkey::reload_result(warning, registered).map(Some)
         }
-        // Clipboard history arrives with QB-6, which clears it here.
-        InternalCommand::ClearClipboardHistory => Ok(None),
+        InternalCommand::ClearClipboardHistory => {
+            platform::clipboard::clear_history(app);
+            Ok(None)
+        }
     }
 }

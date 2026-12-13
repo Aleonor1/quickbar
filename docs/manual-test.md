@@ -91,3 +91,17 @@ Do the sleep and Recycle Bin steps on a PC where you can wake it and where the b
 | 3 | Type `10,5*2`, press Enter, paste. | `21` is pasted. |
 | 4 | Type `1/0`, then `2+`, then `chrome`. | No calculator result appears for any of them. |
 | 5 | Type `calc`, run the Windows Calculator app, then show the bar with an empty query. | The calculator answer from step 1 is not listed as a recent item. |
+
+## QB-6 Clipboard history
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Copy three different texts in any app (for example "alpha", "beta", "gamma"), waiting a second between copies. Press Alt+Space and type `clip`. | The three texts are listed, newest first ("gamma" at the top), each with the clipboard glyph and a subtitle like "5 characters · copied just now". |
+| 2 | Type `clip be`. | Only "beta" is listed. Type `clips`: no clipboard item is listed. |
+| 3 | Select "alpha" under `clip` and press Enter. The bar hides. Paste into a text editor with Ctrl+V. | "alpha" is pasted. Show the bar and type `clip`: "alpha" is now at the top and listed once. |
+| 4 | In a password manager that supports clipboard exclusion (for example KeePass or Bitwarden), copy a password. Show the bar and type `clip`. | The password does not appear. The earlier texts are unchanged. |
+| 4b | In a source that sets `CanIncludeInClipboardHistory` to 1 (for example Windows' own clipboard history copy of a text from Notepad, or a tool that sets the format), copy a text. | The text is listed: only a value of 0, or the exclude format, hides content. |
+| 5 | Copy a text with only spaces or line breaks. | Nothing new is listed under `clip`. |
+| 6 | Type `clear clipboard` and press Enter on "Clear clipboard history". Show the bar and type `clip`. | No item is listed. Copy a new text: it appears again. |
+| 7 | Set `"clipboardHistorySize": 3` in `settings.json` and restart quickbar. Copy five different texts, then show the bar and type `clip`. | Only the newest three texts are listed. Set it back to `50`. |
+| 8 | Quit quickbar, start it again, show the bar and type `clip`. | The earlier history is gone (it lives in memory only). Search `%APPDATA%\dev.quickbar.app\` and the log folder for a text you copied: it is nowhere. |

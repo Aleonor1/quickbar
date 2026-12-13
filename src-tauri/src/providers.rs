@@ -24,6 +24,7 @@ pub fn register(engine: &mut Engine, settings: &Settings, app: &AppHandle) {
         &settings.web_search_name,
         &settings.web_search_url,
     )));
+    crate::platform::clipboard::register(engine, settings, app);
 
     // Apps: the index fills in the background; the shell keeps a handle to it.
     let apps = Arc::new(AppsProvider::new());

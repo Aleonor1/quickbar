@@ -2776,6 +2776,7 @@ dependencies = [
 name = "quickbar"
 version = "0.1.0"
 dependencies = [
+ "arboard",
  "log",
  "quickbar-core",
  "serde",

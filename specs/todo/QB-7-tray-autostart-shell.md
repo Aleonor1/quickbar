@@ -49,3 +49,5 @@ As a user, quickbar is always there after I log in, never runs twice, and I can 
 
 - 2026-12-13 impl-QB-7: In Progress on branch `story/QB-7-tray-autostart-shell` (standing approval from Aleonor1 covers the routine writes).
 - 2026-12-13 impl-QB-7: In Review, local pull request #2 (`story/QB-7-tray-autostart-shell` into `epic/EPIC-1-quickbar-v1`), gates green on 1f0ff4f (standing approval from Aleonor1 covers this routine write).
+- 2026-12-13 qa-QB-7: REVISE on 76ae835. Core mutation proof 11 of 12 red (one survivor, F2); Windows clippy clean; hygiene PASS; Windows-only behaviour NOT VERIFIABLE here (manual-test rows 1 to 15). Findings F1 to F3, all Minor.
+- 2026-12-13 impl-QB-7: review round 1 fixed (tooltip fallback, invalid-hotkey notice, mutant-proof test, OS revert on save failure, tooltip refresh on reload, key order kept).

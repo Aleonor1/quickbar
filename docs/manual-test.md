@@ -42,7 +42,10 @@ Settings and usage live in `%APPDATA%\dev.quickbar.app\` (`settings.json`, `usag
 | 12 | Press Alt+Space on Windows 11. | The bar shows the Mica backdrop (the wallpaper tint shows through the panel). |
 | 13 | Press Alt+Space on Windows 10 (1809 or later). | The bar shows the acrylic blur behind a translucent panel. |
 | 14 | Hold another program's use of Alt+Space (for example start a second tool that registers it), then start quickbar. | A balloon says "Alt+Space is in use by another app. Change it in settings."; the log has a warning; the tray menu still works and "Quit" exits. |
-| 15 | Choose "Quit" from the tray menu. | quickbar exits and no process is left; the tray icon disappears. |
+| 15 | In the conflict case of row 14, hover the tray icon. | The tooltip reads "quickbar (Alt+Space)" (the configured hotkey), never "quickbar ()". |
+| 16 | Set `"hotkey": "Ctrl+Nope"`, quit and start quickbar. | The balloon says "Ctrl+Nope is not a valid hotkey. Change it in settings." (not "in use"); the bar still opens with Alt+Space; the tooltip reads "quickbar (Alt+Space)". |
+| 17 | Set `"hotkey": "Ctrl+Alt+Q"`, type `reload` in the bar and run it, then hover the tray icon. | The tooltip reads "quickbar (Ctrl+Alt+Q)". Set it back to `Alt+Space` and reload. |
+| 18 | Choose "Quit" from the tray menu. | quickbar exits and no process is left; the tray icon disappears. |
 
 ## QB-3 Calculator
 

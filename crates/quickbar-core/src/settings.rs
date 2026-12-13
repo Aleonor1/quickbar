@@ -83,9 +83,24 @@ pub fn tray_tooltip(hotkey: &str) -> String {
     format!("quickbar ({hotkey})")
 }
 
-/// The notification text when `hotkey` could not be registered.
-pub fn hotkey_conflict_message(hotkey: &str) -> String {
-    format!("{hotkey} is in use by another app. Change it in settings.")
+/// The notification text when `hotkey` is not active: `valid` says the
+/// hotkey parses, so another app must hold it.
+pub fn hotkey_notice(hotkey: &str, valid: bool) -> String {
+    if valid {
+        format!("{hotkey} is in use by another app. Change it in settings.")
+    } else {
+        format!("{hotkey} is not a valid hotkey. Change it in settings.")
+    }
+}
+
+/// The hotkey the tray names: the registered one, else the configured one
+/// (nothing is registered when the configured hotkey is taken).
+pub fn tray_hotkey<'a>(registered: &'a str, configured: &'a str) -> &'a str {
+    if registered.is_empty() {
+        configured
+    } else {
+        registered
+    }
 }
 
 /// Reads a JSON file: the default when it is missing, the default plus a
@@ -243,6 +258,10 @@ mod tests {
                 Settings::load(&path)
             };
             assert_eq!(warning, None, "{bad}");
+            let doc: serde_json::Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(doc["hotkey"], "Alt+Space", "{bad}");
+            assert_eq!(doc["maxResults"], 8, "{bad}");
+            assert_eq!(doc["launchAtLogin"], false, "{bad}");
             assert_eq!(
                 settings,
                 Settings {
@@ -261,10 +280,39 @@ mod tests {
     }
 
     #[test]
-    fn the_hotkey_conflict_message_names_the_hotkey() {
+    fn a_hotkey_that_failed_to_register_is_reported_as_in_use() {
         assert_eq!(
-            hotkey_conflict_message("Alt+Space"),
+            hotkey_notice("Alt+Space", true),
             "Alt+Space is in use by another app. Change it in settings."
         );
+    }
+
+    #[test]
+    fn a_hotkey_that_does_not_parse_is_reported_as_invalid() {
+        assert_eq!(
+            hotkey_notice("Ctrl+Nope", false),
+            "Ctrl+Nope is not a valid hotkey. Change it in settings."
+        );
+    }
+
+    #[test]
+    fn the_tray_shows_the_registered_hotkey_or_else_the_configured_one() {
+        assert_eq!(tray_hotkey("Ctrl+K", "Alt+Space"), "Ctrl+K");
+        assert_eq!(tray_hotkey("", "Alt+Space"), "Alt+Space");
+    }
+
+    #[test]
+    fn a_toggle_keeps_the_order_of_the_keys() {
+        let text = with_launch_at_login(
+            r#"{"zeta":1,"hotkey":"Ctrl+K","alpha":2,"launchAtLogin":true}"#,
+            false,
+        );
+        let keys: Vec<String> =
+            serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&text)
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect();
+        assert_eq!(keys, ["zeta", "hotkey", "alpha", "launchAtLogin"]);
     }
 }

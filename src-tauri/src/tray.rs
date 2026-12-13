@@ -6,16 +6,17 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use quickbar_core::settings::{hotkey_conflict_message, tray_tooltip, with_launch_at_login};
+use quickbar_core::settings::{hotkey_notice, tray_hotkey, tray_tooltip, with_launch_at_login};
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
-use tauri_plugin_global_shortcut::GlobalShortcutExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 use tauri_plugin_opener::OpenerExt;
 
 use crate::{platform, window, AppState};
 
+const TRAY_ID: &str = "main";
 const OPEN: &str = "open";
 const LAUNCH_AT_LOGIN: &str = "launch-at-login";
 const SETTINGS: &str = "settings";
@@ -25,21 +26,35 @@ const QUIT: &str = "quit";
 /// the notice when another app holds the hotkey. Failures are logged and the
 /// app keeps running.
 pub fn init(app: &AppHandle, hotkey: &str, launch_at_login: bool) {
-    // The hotkey that really opens the bar: the default when `hotkey` failed.
-    let active = app.state::<AppState>().hotkey.lock().unwrap().clone();
     if let Err(e) = apply_launch_at_login(app, launch_at_login) {
         log::warn!("launch at login: {e}");
     }
-    if let Err(e) = build_tray(app, &active, launch_at_login) {
+    if let Err(e) = build_tray(app, &tooltip(app, hotkey), launch_at_login) {
         log::warn!("tray: {e}");
     }
     platform::shell::apply_window_effect(app);
     if !app.global_shortcut().is_registered(hotkey) {
-        platform::shell::notify("quickbar", &hotkey_conflict_message(hotkey));
+        let valid = hotkey.parse::<Shortcut>().is_ok();
+        platform::shell::notify("quickbar", &hotkey_notice(hotkey, valid));
     }
 }
 
-fn build_tray(app: &AppHandle, hotkey: &str, launch_at_login: bool) -> tauri::Result<()> {
+/// Points the tray tooltip at the hotkey now in use, after a settings reload.
+pub fn refresh_tooltip(app: &AppHandle, hotkey: &str) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        if let Err(e) = tray.set_tooltip(Some(tooltip(app, hotkey))) {
+            log::warn!("tray tooltip: {e}");
+        }
+    }
+}
+
+/// The hotkey that opens the bar, else the configured `hotkey`.
+fn tooltip(app: &AppHandle, hotkey: &str) -> String {
+    let registered = app.state::<AppState>().hotkey.lock().unwrap().clone();
+    tray_tooltip(tray_hotkey(&registered, hotkey))
+}
+
+fn build_tray(app: &AppHandle, tooltip: &str, launch_at_login: bool) -> tauri::Result<()> {
     let launch = CheckMenuItem::with_id(
         app,
         LAUNCH_AT_LOGIN,
@@ -58,8 +73,8 @@ fn build_tray(app: &AppHandle, hotkey: &str, launch_at_login: bool) -> tauri::Re
             &MenuItem::with_id(app, QUIT, "Quit", true, None::<&str>)?,
         ],
     )?;
-    let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip(tray_tooltip(hotkey))
+    let mut tray = TrayIconBuilder::with_id(TRAY_ID)
+        .tooltip(tooltip)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, event| match event.id.as_ref() {
@@ -99,18 +114,32 @@ fn apply_launch_at_login(app: &AppHandle, enabled: bool) -> Result<(), String> {
 }
 
 /// The check item has already flipped: apply its state to the OS and save it.
-/// When the OS refuses, the item goes back to what it was.
+/// When either step fails, the OS entry and the item go back to what they were.
 fn toggle_launch_at_login(app: &AppHandle, item: &CheckMenuItem<tauri::Wry>) {
     let enabled = item.is_checked().unwrap_or(false);
-    let saved = apply_launch_at_login(app, enabled).and_then(|()| {
-        let state = app.try_state::<AppState>().ok_or("no app state")?;
-        save_launch_at_login(&state.settings_path, enabled).map_err(|e| e.to_string())
-    });
-    if let Err(e) = saved {
+    if let Err(e) = apply_launch_at_login(app, enabled) {
         log::warn!("toggle launch at login: {e}");
-        if let Err(e) = item.set_checked(!enabled) {
-            log::warn!("restore menu item: {e}");
+        restore_menu_item(item, enabled);
+        return;
+    }
+    let saved = app
+        .try_state::<AppState>()
+        .ok_or_else(|| "no app state".to_string())
+        .and_then(|state| {
+            save_launch_at_login(&state.settings_path, enabled).map_err(|e| e.to_string())
+        });
+    if let Err(e) = saved {
+        log::warn!("save launch at login: {e}");
+        if let Err(e) = apply_launch_at_login(app, !enabled) {
+            log::warn!("restore launch at login: {e}");
         }
+        restore_menu_item(item, enabled);
+    }
+}
+
+fn restore_menu_item(item: &CheckMenuItem<tauri::Wry>, enabled: bool) {
+    if let Err(e) = item.set_checked(!enabled) {
+        log::warn!("restore menu item: {e}");
     }
 }
 

@@ -61,3 +61,4 @@ Clipboard rows use the same row component; the title is monospace-free plain tex
 - 2026-12-13 ui-QB-6: UI test round 1 on a363893 · BLOCK (F1 log of text-derived clip id; M1-M3). Verdict recorded on PR 5.
 - 2026-12-13 impl-QB-6: round 1 answered: keyed ids and a redacted execute log line, filters match a stored 1024-character prefix (no fuzzy tier), formats fail closed (unregistered, unreadable), demo "Clear clipboard history". Status stays In Review.
 - 2026-12-13 impl-QB-6: merged epic 9f9bffd (QB-2) into the branch; only CHANGELOG.md conflicted, both sides kept. Affected gates re-run green.
+- 2026-12-13 impl-QB-6: merged epic 4aa3786 (QB-4); conflicts in CHANGELOG, Cargo.toml, providers.rs, ipc.ts resolved keeping both sides; the demo now ends clip queries with the web search row like the core, and the clipboard tests expect it. Full gate chain green.

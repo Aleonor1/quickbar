@@ -5,6 +5,7 @@ All notable changes to quickbar. Versions follow semver.
 ## [Unreleased]
 
 - QB-10 Ranking fix: a file no longer outranks an app or command that matches what you typed better (before any use, `note` lists Notepad above a recently changed `notes.txt`, `zo` lists Zoom above `ZoomInstaller.exe`); recent changes and path length now order only files that match equally well.
+- QB-12 A web search or address that fails to open no longer writes what you typed to the log; the log names the kind of result and the error.
 - QB-6 Clipboard history: type `clip` (or `clip <word>`) to list the last texts you copied, newest first; Enter copies one back; "Clear clipboard history" empties the list. Kept in memory only, never logged, and skipped for password managers.
 - QB-4 Web search and system commands: any text ends with a "Search <engine> for ..." result that opens your browser, a typed web address opens directly, and lock, sleep, restart, shut down, sign out, and empty Recycle Bin are searchable (the destructive ones ask for a second Enter).
 - QB-2 Apps provider: typing part of an app's name lists installed apps from the Start menu shortcuts at once and from `Get-StartApps` (Microsoft Store apps) a moment later, refreshed every 10 minutes; Enter starts the app, Shift+Enter shows a classic app's shortcut in Explorer.

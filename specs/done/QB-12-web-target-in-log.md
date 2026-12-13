@@ -1,7 +1,7 @@
 ---
 id: QB-12
 title: A failed web search or address writes the typed text to the log
-status: To Do
+status: Done
 type: bug
 severity: P3
 effort: SMALL
@@ -45,3 +45,10 @@ Observed: when opening a `web:search` or `web:open` result fails (no default bro
 ## Hand-over
 
 (None)
+
+## Delivery log
+
+- 2026-12-13 impl-QB-12: In Review, local pull request #13 (`story/QB-12-web-target-in-log` into `epic/EPIC-1-quickbar-v1`), gates green; epic 0603f8f merged in (standing approval from Aleonor1 covers this routine write).
+- 2026-12-13 qa-QB-12: PASS on e2e9766 (both kinds log only `execute web:<kind>: <error>`; the 3 new tests fail with the fix reverted; clip redaction unchanged; Windows opener wording not verifiable here).
+- 2026-12-13 review-QB-12: PASS on e2e9766 with 1 Minor (redaction tied to the executor message wording, fails closed; left as a known limitation).
+- 2026-12-13 coordinator: merged into epic/EPIC-1-quickbar-v1 as f29aa2f (PR #13, qa and review PASS on e2e9766; coverage gate re-run PASS, diff lines 24/24). Done.

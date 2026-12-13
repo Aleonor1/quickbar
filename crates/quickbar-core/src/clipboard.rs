@@ -200,10 +200,21 @@ fn title_of(text: &str) -> String {
 }
 
 /// The log line for a failed execute of result `id`. A clipboard id is
-/// derived from a copied text, so it never reaches a log.
+/// derived from a copied text, and a web message embeds the typed address or
+/// search URL, so neither reaches a log.
 pub fn execute_log_line(id: &str, message: &str) -> String {
     if id.starts_with("clip:") {
         format!("execute clip:<redacted>: {message}")
+    } else if id.starts_with("web:") {
+        // The message is "Could not open <target>: <error>" and a target has
+        // no whitespace; any other shape is dropped whole.
+        match message
+            .strip_prefix("Could not open ")
+            .and_then(|rest| rest.split_once(": "))
+        {
+            Some((_, error)) => format!("execute {id}: {error}"),
+            None => format!("execute {id}"),
+        }
     } else {
         format!("execute {id}: {message}")
     }
@@ -596,6 +607,31 @@ mod tests {
             execute_log_line("app:chrome", "Could not open"),
             "execute app:chrome: Could not open"
         );
+    }
+
+    #[test]
+    fn a_failed_web_search_logs_the_kind_and_the_error_not_the_query() {
+        let message =
+            "Could not open https://www.google.com/search?q=ce%20mai%20faci: no default browser";
+        let line = execute_log_line("web:search", message);
+        assert_eq!(line, "execute web:search: no default browser");
+        for typed in ["ce mai faci", "ce%20mai%20faci", "google", "https://"] {
+            assert!(!line.contains(typed), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_failed_web_open_logs_the_kind_and_the_error_not_the_address() {
+        let message = "Could not open https://exemplu.ro: the opener failed: code 5";
+        let line = execute_log_line("web:open", message);
+        assert_eq!(line, "execute web:open: the opener failed: code 5");
+        assert!(!line.contains("exemplu"), "{line}");
+    }
+
+    #[test]
+    fn a_web_message_of_an_unknown_shape_logs_only_the_kind() {
+        let line = execute_log_line("web:open", "something with exemplu.ro in it");
+        assert_eq!(line, "execute web:open");
     }
 
     #[test]

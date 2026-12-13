@@ -20,3 +20,13 @@ Settings and usage live in `%APPDATA%\dev.quickbar.app\` (`settings.json`, `usag
 | 10 | Type `rel` and run "Reload quickbar settings". Quit quickbar (type `quit`, Enter), start it again, and show the bar. | The empty bar lists "Reload quickbar settings" as a recent item: usage survived the restart. Typing `rel` lists it first. |
 | 11 | Type `quit` and press Enter. | "Quit quickbar" is the first result; quickbar exits and no quickbar process is left in Task Manager. |
 | 12 | Hide and show the bar 20 times quickly with Alt+Space. | It never lags or shows a stale query; each show starts empty and focused. |
+
+## QB-3 Calculator
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Show the bar and type `12*7+3`. | The first result is `= 87` with the subtitle "Calculator · Enter to copy", above any app match. |
+| 2 | Press Enter, then paste into Notepad with Ctrl+V. | The bar hides and Notepad receives `87`. |
+| 3 | Type `10,5*2`, press Enter, paste. | `21` is pasted. |
+| 4 | Type `1/0`, then `2+`, then `chrome`. | No calculator result appears for any of them. |
+| 5 | Type `calc`, run the Windows Calculator app, then show the bar with an empty query. | The calculator answer from step 1 is not listed as a recent item. |

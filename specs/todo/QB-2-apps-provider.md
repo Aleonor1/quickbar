@@ -1,7 +1,7 @@
 ---
 id: QB-2
 title: Apps provider
-status: In Progress
+status: In Review
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-1]
@@ -47,3 +47,4 @@ As a user, I type part of an app's name and its first result launches it, whethe
 ## Delivery log
 
 - impl-QB-2: In Progress, branch story/QB-2-apps-provider, built on story/QB-1-foundation (early start, QB-1 pull request #1 not yet merged).
+- impl-QB-2: In Review, pull request opened against epic/EPIC-1-quickbar-v1 (QB-1 and QB-3 merged into the branch).

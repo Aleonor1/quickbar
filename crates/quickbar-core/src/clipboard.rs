@@ -599,6 +599,31 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_web_search_logs_the_kind_and_the_error_not_the_query() {
+        let message =
+            "Could not open https://www.google.com/search?q=ce%20mai%20faci: no default browser";
+        let line = execute_log_line("web:search", message);
+        assert_eq!(line, "execute web:search: no default browser");
+        for typed in ["ce mai faci", "ce%20mai%20faci", "google", "https://"] {
+            assert!(!line.contains(typed), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_failed_web_open_logs_the_kind_and_the_error_not_the_address() {
+        let message = "Could not open https://exemplu.ro: the opener failed: code 5";
+        let line = execute_log_line("web:open", message);
+        assert_eq!(line, "execute web:open: the opener failed: code 5");
+        assert!(!line.contains("exemplu"), "{line}");
+    }
+
+    #[test]
+    fn a_web_message_of_an_unknown_shape_logs_only_the_kind() {
+        let line = execute_log_line("web:open", "something with exemplu.ro in it");
+        assert_eq!(line, "execute web:open");
+    }
+
+    #[test]
     fn only_the_first_1024_characters_of_a_text_are_matched() {
         let provider = keyed(4);
         let filler = "x".repeat(MATCH_PREFIX_CHARS - 11);

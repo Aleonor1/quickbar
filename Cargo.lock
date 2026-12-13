@@ -2856,7 +2856,7 @@ dependencies = [
 name = "quickbar"
 version = "0.1.0"
 dependencies = [
- "dirs",
+ "dirs 7.0.0",
  "log",
  "notify",
  "quickbar-core",

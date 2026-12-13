@@ -3,8 +3,11 @@
 //! current by turning file watcher events into `FsChange`s; this module
 //! decides what is indexed and how it ranks.
 
-use std::collections::{HashMap, VecDeque};
+use std::borrow::Borrow;
+use std::cmp::Ordering;
+use std::collections::{BTreeSet, VecDeque};
 use std::fs;
+use std::ops::Bound;
 use std::path::{Path, PathBuf, MAIN_SEPARATOR};
 use std::sync::{Arc, RwLock};
 use std::time::UNIX_EPOCH;
@@ -17,8 +20,10 @@ use crate::provider::{Candidate, Provider};
 pub const MAX_DEPTH: usize = 12;
 /// A file modified within this many seconds gets the recency bonus (7 days).
 pub const RECENT_SECS: u64 = 7 * 24 * 60 * 60;
-/// The most candidates one search hands to the engine.
-const MAX_CANDIDATES: usize = 100;
+/// The most candidates one search hands to the engine, which applies learned
+/// picks and frecency to them. A query with more newer matches than this can
+/// still drop a file the user picked before (an accepted v1 trade-off).
+const MAX_CANDIDATES: usize = 1000;
 /// Added to the score of a recently modified file: above any path length term.
 const RECENT_BONUS: u32 = 1_000_000_000;
 /// Path lengths above this count as equally long.
@@ -50,20 +55,59 @@ pub enum FsChange {
     Modified(PathBuf),
 }
 
-/// An entry with its name folded once, when it is indexed.
+/// An entry with its name folded once, when it is indexed. Slots order and
+/// compare by path alone, so the path is stored once and a folder's
+/// descendants are one contiguous range of the set.
 struct Slot {
     entry: FileEntry,
     target: Target,
 }
 
-/// Every indexed entry, by path.
-pub struct FileIndex {
+impl PartialEq for Slot {
+    fn eq(&self, other: &Self) -> bool {
+        self.entry.path == other.entry.path
+    }
+}
+
+impl Eq for Slot {}
+
+impl PartialOrd for Slot {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Slot {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.entry.path.cmp(&other.entry.path)
+    }
+}
+
+impl Borrow<Path> for Slot {
+    fn borrow(&self) -> &Path {
+        &self.entry.path
+    }
+}
+
+/// What the index does not change once built.
+struct Rules {
     roots: Vec<PathBuf>,
     excludes: Vec<String>,
     max_entries: usize,
     max_depth: usize,
     is_hidden: HiddenFn,
-    slots: HashMap<PathBuf, Slot>,
+}
+
+/// One step of a prepared change.
+enum Op {
+    Put(FileEntry),
+    Remove(PathBuf),
+}
+
+/// Every indexed entry, ordered by path.
+pub struct FileIndex {
+    rules: Arc<Rules>,
+    slots: BTreeSet<Slot>,
 }
 
 /// The roots to index: the configured ones, or `defaults` (Desktop,
@@ -91,24 +135,28 @@ pub fn build_index(
     max_depth: usize,
     is_hidden: HiddenFn,
 ) -> FileIndex {
-    let mut index = FileIndex {
+    let rules = Rules {
         roots: roots.to_vec(),
         excludes: excludes.to_vec(),
         max_entries,
         max_depth,
         is_hidden,
-        slots: HashMap::new(),
+    };
+    let mut index = FileIndex {
+        rules: Arc::new(rules),
+        slots: BTreeSet::new(),
     };
     for root in roots {
-        index.scan(root, 0);
+        let ops = index.scan(root, 0);
+        index.commit(ops);
     }
     index
 }
 
 impl FileIndex {
-    /// The indexed entries, in no particular order.
+    /// The indexed entries, in path order.
     pub fn entries(&self) -> impl Iterator<Item = &FileEntry> {
-        self.slots.values().map(|slot| &slot.entry)
+        self.slots.iter().map(|slot| &slot.entry)
     }
 
     /// The entry at `path`, when it is indexed.
@@ -116,25 +164,50 @@ impl FileIndex {
         self.slots.get(path).map(|slot| &slot.entry)
     }
 
-    /// Applies one change. A change outside the roots, under an excluded or
-    /// hidden path, or to something that is gone from disk is ignored.
-    pub fn apply(&mut self, change: FsChange) {
+    /// Applies one change; `true` when the index changed. A change outside
+    /// the roots, under an excluded or hidden path, or to something that is
+    /// gone from disk changes nothing.
+    pub fn apply(&mut self, change: FsChange) -> bool {
+        let ops = self.prepare(change);
+        self.commit(ops)
+    }
+
+    /// Reads the disk for what `change` means for the index, without
+    /// touching the index: the slow half of `apply`.
+    fn prepare(&self, change: FsChange) -> Vec<Op> {
         match change {
             FsChange::Created(path) | FsChange::Modified(path) => self.add(&path),
-            FsChange::Removed(path) => self.remove(&path),
+            FsChange::Removed(path) => vec![Op::Remove(path)],
             FsChange::Renamed(from, to) => {
-                self.remove(&from);
-                self.add(&to);
+                let mut ops = vec![Op::Remove(from)];
+                ops.extend(self.add(&to));
+                ops
             }
         }
     }
 
+    /// Changes the index as `ops` say, and nothing else: the quick half of
+    /// `apply`. `true` when anything changed.
+    fn commit(&mut self, ops: Vec<Op>) -> bool {
+        let mut changed = false;
+        for op in ops {
+            changed |= match op {
+                Op::Put(entry) => self.put(entry),
+                Op::Remove(path) => self.remove(&path),
+            };
+        }
+        changed
+    }
+
     /// Indexes what is below the folder `start`, which sits `depth` levels
-    /// below its root.
-    fn scan(&mut self, start: &Path, depth: usize) {
+    /// below its root, breadth first and at most as many entries as there is
+    /// room for.
+    fn scan(&self, start: &Path, depth: usize) -> Vec<Op> {
+        let room = self.rules.max_entries.saturating_sub(self.slots.len());
+        let mut ops = Vec::new();
         let mut queue = VecDeque::from([(start.to_path_buf(), depth)]);
         while let Some((dir, depth)) = queue.pop_front() {
-            if depth >= self.max_depth {
+            if depth >= self.rules.max_depth {
                 continue;
             }
             let Ok(items) = fs::read_dir(&dir) else {
@@ -142,23 +215,79 @@ impl FileIndex {
             };
             for item in items.flatten() {
                 let path = item.path();
-                if !self.admits(&path) {
+                if !self.rules.admits(&path) {
                     continue;
                 }
                 let Some(entry) = entry_at(&path) else {
                     continue;
                 };
-                let is_dir = entry.is_dir;
-                if !self.insert(entry) {
-                    return;
+                if ops.len() >= room {
+                    return ops;
                 }
-                if is_dir {
+                if entry.is_dir {
                     queue.push_back((path, depth + 1));
                 }
+                ops.push(Op::Put(entry));
             }
         }
+        ops
     }
 
+    /// The steps to index `path`, and what is below it when it is a folder
+    /// not indexed yet (a folder moved in from elsewhere arrives as one
+    /// event).
+    fn add(&self, path: &Path) -> Vec<Op> {
+        let Some(depth) = self.rules.depth_of(path) else {
+            return Vec::new();
+        };
+        let Some(entry) = entry_at(path) else {
+            return Vec::new();
+        };
+        let scan = entry.is_dir && !self.slots.contains(path);
+        let mut ops = vec![Op::Put(entry)];
+        if scan {
+            ops.extend(self.scan(path, depth));
+        }
+        ops
+    }
+
+    /// Removes `path`, and everything below it when it was a folder; `true`
+    /// when something was removed. The descendants of a folder follow it
+    /// directly in path order, so this costs the size of the folder, not of
+    /// the index.
+    fn remove(&mut self, path: &Path) -> bool {
+        let Some(slot) = self.slots.take(path) else {
+            return false;
+        };
+        if slot.entry.is_dir {
+            let below: Vec<PathBuf> = self
+                .slots
+                .range::<Path, _>((Bound::Excluded(path), Bound::Unbounded))
+                .take_while(|slot| slot.entry.path.starts_with(path))
+                .map(|slot| slot.entry.path.clone())
+                .collect();
+            for path in &below {
+                self.slots.remove(path.as_path());
+            }
+        }
+        true
+    }
+
+    /// Adds or replaces `entry`; `true` when the index changed (it did not
+    /// when the entry is the same, or the index is full).
+    fn put(&mut self, entry: FileEntry) -> bool {
+        match self.slots.get(entry.path.as_path()) {
+            Some(old) if old.entry == entry => return false,
+            None if self.slots.len() >= self.rules.max_entries => return false,
+            _ => {}
+        }
+        let target = Target::new(&entry.name);
+        self.slots.replace(Slot { entry, target });
+        true
+    }
+}
+
+impl Rules {
     /// Whether the name at the end of `path` is neither hidden nor excluded.
     fn admits(&self, path: &Path) -> bool {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -179,43 +308,6 @@ impl FileIndex {
             }
         }
         None
-    }
-
-    /// Indexes `path`, and what is below it when it is a folder not indexed
-    /// yet (a folder moved in from elsewhere arrives as one event).
-    fn add(&mut self, path: &Path) {
-        let Some(depth) = self.depth_of(path) else {
-            return;
-        };
-        let Some(entry) = entry_at(path) else {
-            return;
-        };
-        let scan = entry.is_dir && !self.slots.contains_key(path);
-        if self.insert(entry) && scan {
-            self.scan(path, depth);
-        }
-    }
-
-    /// Removes `path`, and everything below it when it was a folder.
-    fn remove(&mut self, path: &Path) {
-        if self
-            .slots
-            .remove(path)
-            .is_some_and(|slot| slot.entry.is_dir)
-        {
-            self.slots.retain(|indexed, _| !indexed.starts_with(path));
-        }
-    }
-
-    /// Adds or replaces `entry`; `false` when the index is full.
-    fn insert(&mut self, entry: FileEntry) -> bool {
-        if self.slots.len() >= self.max_entries && !self.slots.contains_key(&entry.path) {
-            return false;
-        }
-        let target = Target::new(&entry.name);
-        self.slots
-            .insert(entry.path.clone(), Slot { entry, target });
-        true
     }
 }
 
@@ -268,12 +360,18 @@ impl FileProvider {
         *self.index.write().unwrap() = index;
     }
 
-    /// Applies a batch of changes under one write lock.
-    pub fn apply(&self, changes: Vec<FsChange>) {
-        let mut index = self.index.write().unwrap();
-        for change in changes {
-            index.apply(change);
-        }
+    /// Applies a batch of changes; `true` when the index changed. The disk is
+    /// read while searches can still run, and the write lock is held only to
+    /// commit what was read.
+    pub fn apply(&self, changes: Vec<FsChange>) -> bool {
+        let ops: Vec<Op> = {
+            let index = self.index.read().unwrap();
+            changes
+                .into_iter()
+                .flat_map(|change| index.prepare(change))
+                .collect()
+        };
+        self.index.write().unwrap().commit(ops)
     }
 
     /// The parent folder of `path`, with the home folder shortened to `~`.
@@ -330,7 +428,7 @@ impl Provider for FileProvider {
         let index = self.index.read().unwrap();
         let mut found: Vec<(Match, &FileEntry)> = index
             .slots
-            .values()
+            .iter()
             .filter_map(|slot| {
                 let tier = score(query, &slot.target)?.tier;
                 let recent = now.saturating_sub(slot.entry.modified) <= RECENT_SECS;
@@ -340,8 +438,14 @@ impl Provider for FileProvider {
                 Some((Match { tier, score }, &slot.entry))
             })
             .collect();
-        found.sort_by_key(|f| std::cmp::Reverse((f.0.tier, f.0.score)));
-        found.truncate(MAX_CANDIDATES);
+        let best_first = |a: &(Match, &FileEntry), b: &(Match, &FileEntry)| {
+            (b.0.tier, b.0.score).cmp(&(a.0.tier, a.0.score))
+        };
+        if found.len() > MAX_CANDIDATES {
+            found.select_nth_unstable_by(MAX_CANDIDATES - 1, best_first);
+            found.truncate(MAX_CANDIDATES);
+        }
+        found.sort_by(best_first);
         out.extend(found.into_iter().map(|(m, entry)| self.candidate(entry, m)));
     }
 }
@@ -831,7 +935,7 @@ mod tests {
         }
         let fresh = touch(&root, "zzzzzzzzzzzzzzzzzzzz/note.txt");
         set_modified(&fresh, NOW - DAY);
-        let provider = provider_with(build(&root, 1000), None);
+        let provider = provider_with(build(&root, 10_000), None);
         let found = search(&provider, "note");
         assert_eq!(found.len(), MAX_CANDIDATES);
         assert_eq!(found[0].item.id, format!("file:{}", fresh.display()));
@@ -869,5 +973,84 @@ mod tests {
                 args: vec![format!("/select,{path}")]
             })
         );
+    }
+
+    #[test]
+    fn removing_a_folder_leaves_siblings_whose_names_start_the_same() {
+        let root = temp_dir("files-prefix");
+        touch(&root, "a/x.txt");
+        touch(&root, "a.txt");
+        touch(&root, "ab/y.txt");
+        touch(&root, "a b/z.txt");
+        let mut index = build(&root, 100);
+        assert!(index.apply(FsChange::Removed(root.join("a"))));
+        assert_eq!(
+            names(&index),
+            set(&["a.txt", "ab", "y.txt", "a b", "z.txt"])
+        );
+    }
+
+    #[test]
+    fn apply_says_whether_the_index_changed() {
+        let root = temp_dir("files-changed");
+        let file = touch(&root, "a.txt");
+        let mut index = build(&root, 100);
+        // Nothing differs from what was indexed.
+        assert!(!index.apply(FsChange::Modified(file.clone())));
+        assert!(!index.apply(FsChange::Created(touch(&root, ".hidden"))));
+        assert!(!index.apply(FsChange::Removed(root.join("never-there"))));
+        set_modified(&file, 1_500_000_000);
+        assert!(index.apply(FsChange::Modified(file.clone())));
+        assert!(index.apply(FsChange::Removed(file)));
+    }
+
+    #[test]
+    fn the_provider_says_whether_a_batch_changed_the_index() {
+        let root = temp_dir("files-batch-changed");
+        let provider = provider_with(build(&root, 100), None);
+        assert!(!provider.apply(vec![FsChange::Created(touch(&root, "node_modules/x.js"))]));
+        assert!(provider.apply(vec![FsChange::Created(touch(&root, "new.txt"))]));
+        assert!(!provider.apply(Vec::new()));
+    }
+
+    #[test]
+    fn removing_many_folders_from_a_large_index_leaves_the_rest() {
+        let root = temp_dir("files-many");
+        for d in 0..30 {
+            for f in 0..5 {
+                touch(&root, &format!("folder{d:02}/file{f}.txt"));
+            }
+        }
+        let mut index = build(&root, 1000);
+        assert_eq!(index.entries().count(), 30 * 6);
+        for d in 0..29 {
+            index.apply(FsChange::Removed(root.join(format!("folder{d:02}"))));
+        }
+        assert_eq!(index.entries().count(), 6);
+        assert!(index.get(&root.join("folder29/file4.txt")).is_some());
+    }
+
+    #[test]
+    fn a_file_picked_before_stays_listed_and_first_after_newer_matches_arrive() {
+        let root = temp_dir("files-used");
+        let old = touch(&root, "archive/projects/long/path/report.txt");
+        set_modified(&old, NOW - 90 * DAY);
+        let provider = Arc::new(provider_with(build(&root, 10_000), None));
+        let mut engine = Engine::new(Settings::default());
+        engine.add_provider(Box::new(Arc::clone(&provider)));
+        let id = format!("file:{}", old.display());
+        assert!(engine.search("report").iter().any(|r| r.id == id));
+        engine.execute(&id, false, NOW);
+        let newer: Vec<FsChange> = (0..150)
+            .map(|n| {
+                let file = touch(&root, &format!("n{n}/report.txt"));
+                set_modified(&file, NOW - DAY);
+                FsChange::Created(file)
+            })
+            .collect();
+        assert!(provider.apply(newer));
+        let results = engine.search("report");
+        assert_eq!(results[0].id, id);
+        assert_eq!(search(&provider, "report").len(), 151);
     }
 }

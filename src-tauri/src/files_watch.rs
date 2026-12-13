@@ -10,7 +10,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use notify::event::{ModifyKind, RenameMode};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use quickbar_core::files::{build_index, resolve_roots, FileProvider, FsChange, MAX_DEPTH};
+use quickbar_core::files::{
+    build_index, resolve_roots, FileIndex, FileProvider, FsChange, HiddenFn, MAX_DEPTH,
+};
 use quickbar_core::settings::Settings;
 use tauri::{AppHandle, Emitter};
 
@@ -56,13 +58,32 @@ fn run(
     // applying a change the build already saw is harmless.
     let (sender, receiver) = mpsc::channel();
     let _watcher = watch(roots, sender);
-    let hidden = Arc::new(platform::files::is_hidden);
-    provider.publish(build_index(roots, excludes, max_entries, MAX_DEPTH, hidden));
+    let hidden = || -> HiddenFn { Arc::new(platform::files::is_hidden) };
+    provider.publish(build_index(
+        roots,
+        excludes,
+        max_entries,
+        MAX_DEPTH,
+        hidden(),
+    ));
     updated();
-    while let Some(changes) = next_batch(&receiver) {
-        provider.apply(changes);
-        updated();
+    while let Some(batch) = next_batch(&receiver) {
+        let rebuild = || build_index(roots, excludes, max_entries, MAX_DEPTH, hidden());
+        if handle(provider, batch, rebuild) {
+            updated();
+        }
     }
+}
+
+/// Applies one batch: a rebuild when the watcher lost events, else the
+/// changes. `true` when the index changed, so the UI should hear of it.
+fn handle(provider: &FileProvider, batch: Batch, rebuild: impl FnOnce() -> FileIndex) -> bool {
+    if batch.rescan {
+        // The disk is read before the lock is taken.
+        provider.publish(rebuild());
+        return true;
+    }
+    provider.apply(batch.changes)
 }
 
 /// The UI re-runs the current query when it hears this.
@@ -89,16 +110,33 @@ fn watch(
     Some(watcher)
 }
 
-/// Waits for a change, then collects what follows within `BATCH_WINDOW`.
-/// `None` when the watcher is gone.
-fn next_batch(receiver: &Receiver<notify::Result<Event>>) -> Option<Vec<FsChange>> {
-    let mut changes = changes_from(receiver.recv().ok()?);
+/// What the watcher reported in one batch window.
+#[derive(Debug, PartialEq, Eq)]
+struct Batch {
+    changes: Vec<FsChange>,
+    /// The watcher lost events (a full queue), so the changes cannot be
+    /// trusted and the index is rebuilt.
+    rescan: bool,
+}
+
+/// Waits for a change, then collects what follows within `BATCH_WINDOW`,
+/// counted from the first one. `None` when the watcher is gone.
+fn next_batch(receiver: &Receiver<notify::Result<Event>>) -> Option<Batch> {
+    let mut batch = Batch {
+        changes: Vec::new(),
+        rescan: false,
+    };
+    let mut take = |event: notify::Result<Event>| {
+        batch.rescan |= event.as_ref().is_ok_and(Event::need_rescan);
+        batch.changes.extend(changes_from(event));
+    };
+    take(receiver.recv().ok()?);
     let deadline = Instant::now() + BATCH_WINDOW;
     while let Ok(event) = receiver.recv_timeout(deadline.saturating_duration_since(Instant::now()))
     {
-        changes.extend(changes_from(event));
+        take(event);
     }
-    Some(changes)
+    Some(batch)
 }
 
 /// Translates one watcher event into core changes. Each translation is safe
@@ -226,7 +264,8 @@ mod tests {
         }
         let started = Instant::now();
         let batch = next_batch(&receiver).unwrap();
-        assert_eq!(batch.len(), 3);
+        assert_eq!(batch.changes.len(), 3);
+        assert!(!batch.rescan);
         assert!(started.elapsed() >= BATCH_WINDOW);
         drop(sender);
         assert_eq!(next_batch(&receiver), None);
@@ -269,6 +308,84 @@ mod tests {
         assert!(wait_for(true, "zebra"));
         std::fs::remove_file(&file).unwrap();
         assert!(wait_for(false, "zebra"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_steady_stream_of_events_still_ends_the_window_on_time() {
+        let (sender, receiver) = mpsc::channel();
+        let feeder = thread::spawn(move || {
+            for n in 0..40 {
+                let _ = sender.send(event(
+                    EventKind::Create(CreateKind::File),
+                    &[&format!("/f{n}")],
+                ));
+                thread::sleep(Duration::from_millis(50));
+            }
+        });
+        let started = Instant::now();
+        let batch = next_batch(&receiver).unwrap();
+        assert!(started.elapsed() < Duration::from_millis(1500));
+        assert!(batch.changes.len() >= 5 && batch.changes.len() < 40);
+        feeder.join().unwrap();
+    }
+
+    #[test]
+    fn a_lost_events_notice_asks_for_a_rebuild() {
+        let (sender, receiver) = mpsc::channel();
+        let notice = Event::new(EventKind::Other).set_flag(notify::event::Flag::Rescan);
+        sender.send(Ok(notice)).unwrap();
+        let batch = next_batch(&receiver).unwrap();
+        assert!(batch.rescan && batch.changes.is_empty());
+    }
+
+    fn temp_root(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("quickbar-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    fn index_of(root: &PathBuf) -> FileIndex {
+        build_index(&[root.clone()], &[], 100, MAX_DEPTH, Arc::new(|_| false))
+    }
+
+    fn found(provider: &FileProvider, name: &str) -> bool {
+        let mut out = Vec::new();
+        provider.search(&Query::new(name), &mut out);
+        !out.is_empty()
+    }
+
+    #[test]
+    fn a_rescan_rebuilds_the_index_and_a_batch_that_changes_nothing_is_not_announced() {
+        let root = temp_root("handle");
+        let provider = FileProvider::new(Box::new(now), None);
+        provider.publish(index_of(&root));
+        std::fs::write(root.join("lost.txt"), "x").unwrap();
+        assert!(!found(&provider, "lost"));
+        let rescan = Batch {
+            changes: Vec::new(),
+            rescan: true,
+        };
+        assert!(handle(&provider, rescan, || index_of(&root)));
+        assert!(found(&provider, "lost"));
+
+        let ignored = Batch {
+            changes: vec![FsChange::Removed(root.join("never-there"))],
+            rescan: false,
+        };
+        assert!(!handle(&provider, ignored, || unreachable!(
+            "no rebuild without a rescan"
+        )));
+        std::fs::write(root.join("seen.txt"), "x").unwrap();
+        let created = Batch {
+            changes: vec![FsChange::Created(root.join("seen.txt"))],
+            rescan: false,
+        };
+        assert!(handle(&provider, created, || unreachable!(
+            "no rebuild without a rescan"
+        )));
+        assert!(found(&provider, "seen"));
         let _ = std::fs::remove_dir_all(&root);
     }
 

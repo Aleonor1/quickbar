@@ -121,3 +121,9 @@ body {
   font-size: 12px;
   line-height: 27px;
 }
+
+/* The shell sets data-effects="on" when mica or acrylic is active behind the
+   window; the panel then lets it show through. Elsewhere it stays opaque. */
+:root[data-effects="on"] .panel {
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+}

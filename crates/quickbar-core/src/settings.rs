@@ -62,6 +62,32 @@ impl Settings {
     }
 }
 
+/// Sets `launchAtLogin` in the settings document `text`, keeping every other
+/// key, unknown ones included. Text that is not a JSON object gives a fresh
+/// default document with the value set.
+pub fn with_launch_at_login(text: &str, enabled: bool) -> String {
+    let parsed = serde_json::from_str(text.trim_start_matches('\u{feff}'));
+    let mut doc = match parsed {
+        Ok(serde_json::Value::Object(map)) => map,
+        _ => serde_json::json!(Settings::default())
+            .as_object()
+            .cloned()
+            .unwrap_or_default(),
+    };
+    doc.insert("launchAtLogin".into(), enabled.into());
+    serde_json::to_string_pretty(&doc).unwrap_or_default()
+}
+
+/// The tray icon tooltip for the configured `hotkey`.
+pub fn tray_tooltip(hotkey: &str) -> String {
+    format!("quickbar ({hotkey})")
+}
+
+/// The notification text when `hotkey` could not be registered.
+pub fn hotkey_conflict_message(hotkey: &str) -> String {
+    format!("{hotkey} is in use by another app. Change it in settings.")
+}
+
 /// Reads a JSON file: the default when it is missing, the default plus a
 /// warning for the log when it cannot be read or parsed.
 pub(crate) fn load_json<T: DeserializeOwned + Default>(path: &Path) -> (T, Option<String>) {
@@ -179,5 +205,66 @@ mod tests {
         fs::write(&file, "").unwrap();
         assert!(Settings::save_default_if_missing(&file.join("settings.json")).is_err());
         assert!(Settings::save_default_if_missing(Path::new("")).is_err());
+    }
+
+    #[test]
+    fn launch_at_login_is_set_and_every_other_key_is_kept() {
+        let text = with_launch_at_login(r#"{"maxResults":5,"custom":1}"#, false);
+        let doc: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(doc["launchAtLogin"], false);
+        assert_eq!(doc["maxResults"], 5);
+        assert_eq!(doc["custom"], 1);
+        assert_eq!(doc.as_object().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn launch_at_login_replaces_an_existing_value() {
+        let text = with_launch_at_login(r#"{"launchAtLogin":false,"hotkey":"Ctrl+K"}"#, true);
+        let doc: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(doc["launchAtLogin"], true);
+        assert_eq!(doc["hotkey"], "Ctrl+K");
+    }
+
+    #[test]
+    fn launch_at_login_on_a_byte_order_mark_keeps_the_keys() {
+        let text = with_launch_at_login("\u{feff}{\"custom\":1}", false);
+        let doc: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(doc["custom"], 1);
+        assert_eq!(doc["launchAtLogin"], false);
+    }
+
+    #[test]
+    fn launch_at_login_on_invalid_json_gives_a_default_document() {
+        for bad in ["{ \"maxResults\": ", "", "[1, 2]", "null"] {
+            let text = with_launch_at_login(bad, false);
+            let (settings, warning) = {
+                let path = temp_dir("settings-fresh").join("settings.json");
+                fs::write(&path, &text).unwrap();
+                Settings::load(&path)
+            };
+            assert_eq!(warning, None, "{bad}");
+            assert_eq!(
+                settings,
+                Settings {
+                    launch_at_login: false,
+                    ..Settings::default()
+                },
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_tray_tooltip_names_the_hotkey() {
+        assert_eq!(tray_tooltip("Alt+Space"), "quickbar (Alt+Space)");
+        assert_eq!(tray_tooltip("Ctrl+Alt+Q"), "quickbar (Ctrl+Alt+Q)");
+    }
+
+    #[test]
+    fn the_hotkey_conflict_message_names_the_hotkey() {
+        assert_eq!(
+            hotkey_conflict_message("Alt+Space"),
+            "Alt+Space is in use by another app. Change it in settings."
+        );
     }
 }

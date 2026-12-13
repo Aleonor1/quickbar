@@ -460,6 +460,7 @@ impl Provider for FileProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::apps::{AppEntry, AppLaunch, AppSource, AppsProvider};
     use crate::engine::{Engine, Outcome};
     use crate::os::{command_for, CommandLine};
     use crate::settings::Settings;
@@ -932,6 +933,46 @@ mod tests {
         let engine = engine_over(build(&root, 100));
         let found: Vec<String> = engine.search("rep").into_iter().map(|r| r.title).collect();
         assert_eq!(found, ["report.txt", "my report.txt"]);
+    }
+
+    /// The engine over the apps provider with `apps` and the file provider
+    /// over `root`, as the shell builds it.
+    fn engine_with_apps(root: &Path, apps: &[&str]) -> Engine {
+        let provider = AppsProvider::new();
+        provider.replace(
+            apps.iter()
+                .map(|name| AppEntry {
+                    id: format!("app:{}", name.to_lowercase()),
+                    name: name.to_string(),
+                    launch: AppLaunch::Shortcut(PathBuf::from(format!("{name}.lnk"))),
+                    source: AppSource::Shortcut,
+                })
+                .collect(),
+        );
+        let mut engine = engine_over(build(root, 100));
+        engine.add_provider(Box::new(provider));
+        engine
+    }
+
+    #[test]
+    fn before_any_use_an_app_ranks_above_a_recent_file_that_matches_less_well() {
+        let root = temp_dir("files-vs-apps");
+        for name in ["notes.txt", "ZoomInstaller.exe", "DiscordSetup.exe"] {
+            set_modified(&touch(&root, name), NOW - DAY);
+        }
+        let engine = engine_with_apps(&root, &["Notepad", "Zoom", "Discord"]);
+        let found: Vec<Vec<String>> = ["note", "zo", "disc"]
+            .into_iter()
+            .map(|query| engine.search(query).into_iter().map(|r| r.title).collect())
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ["Notepad", "notes.txt"],
+                ["Zoom", "ZoomInstaller.exe"],
+                ["Discord", "DiscordSetup.exe"]
+            ]
+        );
     }
 
     #[test]

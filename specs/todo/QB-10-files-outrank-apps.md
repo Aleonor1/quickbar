@@ -1,7 +1,7 @@
 ---
 id: QB-10
 title: A recently changed file outranks the app with the same name
-status: To Do
+status: In Progress
 type: bug
 severity: P1
 effort: SMALL
@@ -48,3 +48,7 @@ Behaviour change, decided under the standing approval: QB-5 criterion 5 ("of two
 ## Hand-over
 
 (None)
+
+## Delivery log
+
+- 2026-12-13 impl-QB-10: In Progress on branch `story/QB-10-files-outrank-apps` from `epic/EPIC-1-quickbar-v1` at 56485a7 (standing approval from Aleonor1 covers the routine writes).

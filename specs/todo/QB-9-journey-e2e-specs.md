@@ -1,7 +1,7 @@
 ---
 id: QB-9
 title: End-to-end specs for journeys J1 to J3
-status: In Progress
+status: In Review
 effort: SMALL
 epic: EPIC-1
 depends_on: [QB-2, QB-3, QB-5]
@@ -39,3 +39,4 @@ Add one Playwright spec per missing journey against the demo backend, so a later
 ## Delivery log
 
 - 2026-12-13 impl-QB-9: In Progress; branch story/QB-9-journey-e2e-specs from epic/EPIC-1-quickbar-v1 at a8055e4.
+- 2026-12-13 impl-QB-9: In Review; local pull request #10 opened against epic/EPIC-1-quickbar-v1 (require review), head f5c6a73 plus this status commit. Routine write under the standing approval from Aleonor1.

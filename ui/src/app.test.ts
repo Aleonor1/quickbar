@@ -127,6 +127,22 @@ describe("search box", () => {
     expect(ui.backend.search).toHaveBeenCalledTimes(3);
   });
 
+  it("does not search on an index update while the window is hidden; the next show does", async () => {
+    const ui = await mount();
+    await ui.type("ch");
+    ui.handlers.hidden!();
+    ui.handlers["index-updated"]!();
+    await flush();
+    expect(ui.backend.search).toHaveBeenCalledTimes(2);
+    ui.handlers.shown!();
+    await flush();
+    expect(ui.backend.search).toHaveBeenCalledTimes(3);
+    expect(ui.backend.search).toHaveBeenLastCalledWith("");
+    ui.handlers["index-updated"]!();
+    await flush();
+    expect(ui.backend.search).toHaveBeenCalledTimes(4);
+  });
+
   it("shows a search failure in the footer", async () => {
     const ui = await mount();
     ui.backend.search.mockRejectedValueOnce(new Error("backend gone"));

@@ -66,6 +66,8 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
   let running = false;
   // Activations wait for the next show after a run that hid the window.
   let hidden = false;
+  // Index updates do not search while the shell reports the window hidden; the next show searches.
+  let offScreen = false;
   // Activations are ignored until this time (Date.now()) after a confirm question.
   let pauseUntil = 0;
 
@@ -158,6 +160,7 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
     // A show always starts at row 0, and the query is new.
     shownQuery = null;
     hidden = false;
+    offScreen = false;
     pauseUntil = 0;
     input.value = "";
     showMessage(null);
@@ -186,6 +189,11 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
     }
   });
   backend.on("shown", reset);
-  backend.on("index-updated", () => void search());
+  backend.on("hidden", () => {
+    offScreen = true;
+  });
+  backend.on("index-updated", () => {
+    if (!offScreen) void search();
+  });
   reset();
 }

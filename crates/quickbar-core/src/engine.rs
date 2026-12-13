@@ -184,26 +184,27 @@ impl Engine {
             .collect()
     }
 
-    /// The most-used items, each found again through the query that picked
-    /// it most; items no provider returns any more are skipped.
+    /// The most-used items a typed query picked, each found again by its id
+    /// without a search; ids no provider has any more are skipped (and kept
+    /// in usage: a Store app can come back).
     fn recent(&self) -> Vec<Candidate> {
         let (wanted, max) = {
             let state = self.state.lock().unwrap();
             let usage = &state.usage;
-            let wanted: Vec<(String, String)> = usage
+            let wanted: Vec<String> = usage
                 .most_used(usage.latest())
                 .into_iter()
-                .filter_map(|id| Some((id.to_string(), usage.best_query(id)?.to_string())))
+                .filter(|id| usage.best_query(id).is_some())
+                .map(String::from)
                 .collect();
             (wanted, state.settings.max_results)
         };
         let mut recent = Vec::new();
-        for (id, query) in wanted {
+        for id in wanted {
             if recent.len() == max {
                 break;
             }
-            let found = self.collect(&Query::new(&query));
-            recent.extend(found.into_iter().map(|(_, c)| c).find(|c| c.item.id == id));
+            recent.extend(self.providers.iter().find_map(|p| p.lookup(&id)));
         }
         recent
     }
@@ -238,7 +239,7 @@ mod tests {
         }
     }
 
-    /// Matches its titles with the real matcher.
+    /// Matches its titles with the real matcher, and finds its ids.
     struct Titles(Vec<Candidate>);
 
     impl Provider for Titles {
@@ -255,6 +256,10 @@ mod tests {
                     });
                 }
             }
+        }
+
+        fn lookup(&self, id: &str) -> Option<Candidate> {
+            self.0.iter().find(|c| c.item.id == id).cloned()
         }
     }
 
@@ -273,6 +278,10 @@ mod tests {
         fn search(&self, query: &Query, out: &mut Vec<Candidate>) {
             self.searches.fetch_add(1, Ordering::SeqCst);
             self.titles.search(query, out);
+        }
+
+        fn lookup(&self, id: &str) -> Option<Candidate> {
+            self.titles.lookup(id)
         }
     }
 

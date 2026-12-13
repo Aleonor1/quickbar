@@ -14,7 +14,7 @@ use std::time::UNIX_EPOCH;
 
 use crate::item::{Action, Kind, ResultItem};
 use crate::matcher::{score, Match, Query, Target};
-use crate::provider::{Candidate, Provider};
+use crate::provider::{Candidate, Provider, BY_ID};
 
 /// How many folder levels below a root are indexed.
 pub const MAX_DEPTH: usize = 12;
@@ -455,6 +455,14 @@ impl Provider for FileProvider {
         found.sort_by(best_first);
         out.extend(found.into_iter().map(|(m, entry)| self.candidate(entry, m)));
     }
+
+    /// By path in the index, not a scan.
+    fn lookup(&self, id: &str) -> Option<Candidate> {
+        let path = Path::new(id.strip_prefix("file:")?);
+        let index = self.index.read().unwrap();
+        let slot = index.slots.get(path)?;
+        Some(self.candidate(&slot.entry, BY_ID))
+    }
 }
 
 #[cfg(test)]
@@ -734,6 +742,25 @@ mod tests {
             search(&elsewhere, "top")[0].item.subtitle,
             root.display().to_string()
         );
+    }
+
+    #[test]
+    fn finds_a_file_or_folder_by_its_id_as_a_search_does() {
+        let root = temp_dir("files-lookup");
+        touch(&root, "Docs/Roadmap.txt");
+        let provider = provider_with(build(&root, 100), Some(root.clone()));
+        for name in ["roadmap", "docs"] {
+            let found = search(&provider, name).remove(0);
+            let id = found.item.id.clone();
+            let expected = Candidate {
+                matched: BY_ID,
+                ..found
+            };
+            assert_eq!(provider.lookup(&id), Some(expected));
+        }
+        let gone = format!("file:{}", root.join("Gone.txt").to_string_lossy());
+        assert_eq!(provider.lookup(&gone), None);
+        assert_eq!(provider.lookup("app:roadmap"), None);
     }
 
     #[test]

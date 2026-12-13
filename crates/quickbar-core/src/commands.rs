@@ -2,7 +2,7 @@
 
 use crate::item::{Action, InternalCommand, Kind, ResultItem};
 use crate::matcher::{score, Query, Target};
-use crate::provider::{Candidate, Provider};
+use crate::provider::{Candidate, Provider, BY_ID};
 
 /// Lists quickbar's own commands, with their titles folded once.
 pub struct CommandsProvider {
@@ -59,6 +59,11 @@ impl Provider for CommandsProvider {
             }
         }
     }
+
+    fn lookup(&self, id: &str) -> Option<Candidate> {
+        let (_, item, action) = self.commands.iter().find(|(_, item, _)| item.id == id)?;
+        Some(Candidate::new(item.clone(), action.clone(), BY_ID))
+    }
 }
 
 #[cfg(test)]
@@ -99,6 +104,26 @@ mod tests {
         assert_eq!(found[0].action, internal(InternalCommand::OpenSettings));
         assert_eq!(found[1].item.title, "Reload quickbar settings");
         assert_eq!(found[1].action, internal(InternalCommand::ReloadSettings));
+    }
+
+    #[test]
+    fn finds_each_command_by_its_id_as_a_search_does() {
+        let provider = CommandsProvider::new();
+        for (title, id) in [
+            ("Quit quickbar", "cmd:quit"),
+            ("Open quickbar settings", "cmd:settings"),
+            ("Reload quickbar settings", "cmd:reload"),
+        ] {
+            let searched = search(title).into_iter().find(|c| c.item.id == id);
+            let expected = searched.map(|c| Candidate {
+                matched: BY_ID,
+                ..c
+            });
+            assert!(expected.is_some());
+            assert_eq!(provider.lookup(id), expected);
+        }
+        assert_eq!(provider.lookup("cmd:nope"), None);
+        assert_eq!(provider.lookup("sys:lock"), None);
     }
 
     #[test]

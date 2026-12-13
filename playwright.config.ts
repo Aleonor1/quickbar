@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// The UI runs in a plain browser against the Vite dev server. The Tauri
-// backend is replaced by an IPC mock injected per test (e2e/tauri-mock.ts).
+// The UI runs in a plain browser against the Vite dev server. Without Tauri the
+// UI falls back to its built-in demo backend (window.__quickbarDemo).
 export default defineConfig({
   testDir: "e2e",
   timeout: 15_000,
@@ -17,6 +17,8 @@ export default defineConfig({
     command: "npx vite --port 1420 --strictPort",
     url: "http://localhost:1420",
     reuseExistingServer: false,
+    // Wait for Vite to exit so a run straight after this one passes Vite's command lock.
+    gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
     timeout: 60_000,
   },
 });

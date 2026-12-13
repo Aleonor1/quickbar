@@ -51,8 +51,8 @@ Host is `local` until the GitHub repository is reachable from this environment. 
 | Post a comment review | `local_pr.py review <N> --verdict PASS\|REVISE\|BLOCK --role <qa\|ui\|review> --body-file <file>`; inline findings: `local_pr.py comment <N> --body-file <file> --path <path> --line <line> --author <session>` |
 | Reply to and resolve a review thread | `local_pr.py reply <N> --thread <id> --body-file <file> --author <session>` then `local_pr.py resolve <N> --thread <id>` |
 | Dismiss this session's own earlier change-request | a newer `local_pr.py review` from the same role replaces it |
-| Commit subject | `<KEY> <why, imperative, one line>` |
-| Pull-request title | `<KEY> <title>` |
+| Commit subject | ticket key, then why in the imperative, one line, e.g. `QB-3 Rank recently used apps first` |
+| Pull-request title | ticket key and spec title, e.g. `QB-3 Apps provider` |
 | Pull-request body, required sections | Summary. Acceptance criteria addressed. Gate results (command + observed). Documentation rows satisfied or N/A. Hand-over, or (None). |
 | Release note | `CHANGELOG.md` under `## [Unreleased]` |
 | Protected paths | `.claude/skills-pack/**` (the installed kit; changed only by re-installing the pack) |

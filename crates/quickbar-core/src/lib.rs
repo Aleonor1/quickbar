@@ -5,6 +5,7 @@
 //! crate only wires this core to the window, the hotkey, and the OS.
 
 pub mod apps;
+pub mod calc;
 pub mod commands;
 pub mod engine;
 pub mod frecency;

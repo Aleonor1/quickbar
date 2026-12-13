@@ -36,3 +36,13 @@ Settings and usage live in `%APPDATA%\dev.quickbar.app\` (`settings.json`, `usag
 | 6 | Type `chr`, run "Google Chrome" (or any app that is not first), reopen the bar, and type `chr` again. | The app you ran is now first. |
 | 7 | Install a new classic app or Store app, wait up to 10 minutes without restarting quickbar, and type its name. | It is listed, and a list already on screen refreshes by itself. |
 | 8 | Disable PowerShell (for example rename `powershell.exe` in a test VM) and restart quickbar. | Classic apps still list; Store-only apps do not; the log has a "Get-StartApps" warning and nothing crashes. |
+
+## QB-3 Calculator
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Show the bar and type `12*7+3`. | The first result is `= 87` with the subtitle "Calculator · Enter to copy", above any app match. |
+| 2 | Press Enter, then paste into Notepad with Ctrl+V. | The bar hides and Notepad receives `87`. |
+| 3 | Type `10,5*2`, press Enter, paste. | `21` is pasted. |
+| 4 | Type `1/0`, then `2+`, then `chrome`. | No calculator result appears for any of them. |
+| 5 | Type `calc`, run the Windows Calculator app, then show the bar with an empty query. | The calculator answer from step 1 is not listed as a recent item. |

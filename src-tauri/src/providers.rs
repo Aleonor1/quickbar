@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use quickbar_core::apps::AppsProvider;
+use quickbar_core::calc::CalcProvider;
 use quickbar_core::commands::CommandsProvider;
 use quickbar_core::engine::Engine;
 use quickbar_core::settings::Settings;
@@ -20,4 +21,7 @@ pub fn register(engine: &mut Engine, settings: &Settings, app: &AppHandle) {
     let apps = Arc::new(AppsProvider::new());
     engine.add_provider(Box::new(apps.clone()));
     platform::apps::start(apps, app.clone());
+
+    // QB-3 calculator
+    engine.add_provider(Box::new(CalcProvider));
 }

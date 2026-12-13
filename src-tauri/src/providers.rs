@@ -1,13 +1,26 @@
 //! One registration line per provider. Shared file: each provider story adds
 //! its own line here.
 
+use std::sync::Arc;
+
 use quickbar_core::commands::CommandsProvider;
 use quickbar_core::engine::Engine;
+use quickbar_core::files::FileProvider;
 use quickbar_core::settings::Settings;
 use tauri::AppHandle;
+
+use crate::files_watch;
 
 pub fn register(engine: &mut Engine, settings: &Settings, app: &AppHandle) {
     // Not every provider needs these; taking them keeps this signature stable.
     let _ = (settings, app);
     engine.add_provider(Box::new(CommandsProvider::new()));
+
+    // Files: the shell keeps a handle for the background indexer.
+    let files = Arc::new(FileProvider::new(
+        Box::new(files_watch::now),
+        dirs::home_dir(),
+    ));
+    engine.add_provider(Box::new(files.clone()));
+    files_watch::start(files, settings, app.clone());
 }

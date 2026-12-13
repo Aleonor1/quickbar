@@ -3,6 +3,7 @@
 
 mod commands;
 mod executor;
+mod files_watch;
 mod platform;
 mod providers;
 mod window;

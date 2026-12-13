@@ -177,3 +177,28 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expectNoSeriousA11yIssues(page);
   });
 }
+
+test("a double or held Enter on a confirm item asks once and runs nothing", async ({ page }) => {
+  const search = await open(page);
+  await search.fill("restart");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  // Two presses in one task: the second arrives while the first is in flight.
+  await search.evaluate((input) => {
+    for (let i = 0; i < 2; i++) {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    }
+  });
+  await expect(page.locator("footer")).toHaveText("Press Enter again to restart");
+  expect(await calls(page, "execute")).toEqual([["sys:restart", false]]);
+
+  await search.fill("restartx");
+  await search.fill("restart");
+  await page.keyboard.down("Enter");
+  await expect.poll(() => calls(page, "execute")).toHaveLength(2);
+  // Still held: the browser repeats the keydown.
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(page.locator("footer")).toHaveText("Press Enter again to restart");
+  expect(await calls(page, "execute")).toHaveLength(2);
+  expect(await calls(page, "hide")).toEqual([]);
+});

@@ -58,8 +58,10 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
   root.replaceChildren(panel);
 
   let results: ResultItem[] = [];
+  let shownQuery: string | null = null;
   let selected = 0;
   let latest = 0;
+  let running = false;
 
   const showMessage = (message: string | null) => {
     footer.textContent = message ?? KEYS;
@@ -92,26 +94,31 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
     return li;
   }
 
-  function render() {
+  /** Shows `results`, selecting `keepId` when it is still there, else row 0. */
+  function render(keepId?: string) {
     list.replaceChildren(...results.map(row));
     // An empty listbox is invalid ARIA, so it is hidden while empty.
     list.hidden = results.length === 0;
     input.setAttribute("aria-expanded", String(results.length > 0));
     empty.hidden = results.length > 0;
     empty.textContent = results.length ? "" : input.value.trim() ? NO_RESULTS : HINT;
-    select(0);
+    select(Math.max(keepId === undefined ? -1 : results.findIndex((r) => r.id === keepId), 0));
     const rows = results.length ? Math.min(results.length, MAX_ROWS) : 1;
     void backend.resize(PANEL_CHROME + INPUT_HEIGHT + rows * ROW_HEIGHT + FOOTER_HEIGHT);
   }
 
   async function search() {
     const request = ++latest;
+    const query = input.value;
     try {
-      const found = await backend.search(input.value);
+      const found = await backend.search(query);
       // A slow older response never overwrites a newer one.
       if (request !== latest) return;
+      // A re-run of the same query (an index update) keeps the selection.
+      const keepId = query === shownQuery ? results[selected]?.id : undefined;
+      shownQuery = query;
       results = found;
-      render();
+      render(keepId);
     } catch (error) {
       fail(error);
     }
@@ -119,7 +126,10 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
 
   async function run(index: number, alt: boolean) {
     const item = results[index];
-    if (!item) return;
+    // One run at a time: a second Enter while the first is in flight would
+    // confirm a confirm item before its question is shown.
+    if (!item || running) return;
+    running = true;
     try {
       const result = await backend.execute(item.id, alt);
       if (result.status === "done" && !result.keepOpen) {
@@ -129,6 +139,8 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
       }
     } catch (error) {
       fail(error);
+    } finally {
+      running = false;
     }
   }
 
@@ -150,7 +162,8 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
       if (count) select((selected + (event.key === "ArrowDown" ? 1 : count - 1)) % count);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      void run(selected, event.shiftKey || event.ctrlKey);
+      // A held Enter repeats keydown; only a fresh press runs.
+      if (!event.repeat) void run(selected, event.shiftKey || event.ctrlKey);
     } else if (event.key === "Escape") {
       event.preventDefault();
       if (input.value) reset();

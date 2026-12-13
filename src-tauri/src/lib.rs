@@ -8,7 +8,7 @@ mod providers;
 mod window;
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use quickbar_core::engine::Engine;
 use quickbar_core::frecency::Usage;
@@ -20,6 +20,8 @@ pub struct AppState {
     pub engine: Arc<Engine>,
     pub settings_path: PathBuf,
     pub usage_path: PathBuf,
+    /// The hotkey registered now; empty until one is.
+    pub hotkey: Mutex<String>,
 }
 
 #[tauri::command]
@@ -68,8 +70,12 @@ pub fn run() {
                 engine: Arc::new(engine),
                 settings_path,
                 usage_path,
+                hotkey: Mutex::default(),
             });
-            window::register_hotkey(app.handle(), &settings.hotkey);
+            // A hotkey that cannot be registered falls back to the default.
+            if window::set_hotkey(app.handle(), &settings.hotkey).is_err() {
+                let _ = window::set_hotkey(app.handle(), &Settings::default().hotkey);
+            }
             Ok(())
         })
         .run(tauri::generate_context!())

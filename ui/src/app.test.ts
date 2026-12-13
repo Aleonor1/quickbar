@@ -161,6 +161,45 @@ describe("keyboard and mouse", () => {
     expect(ui.backend.execute).toHaveBeenLastCalledWith("b", true);
   });
 
+  it("runs once while an execute is pending, and ignores a held Enter", async () => {
+    const ui = await mount({ x: three });
+    await ui.type("x");
+    let finish: (result: ExecuteResult) => void = () => {};
+    ui.backend.execute.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    await ui.press("Enter");
+    await ui.press("Enter");
+    ui.rows()[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flush();
+    expect(ui.backend.execute).toHaveBeenCalledTimes(1);
+    finish({ status: "confirm", message: "Press Enter again to restart", keepOpen: true });
+    await flush();
+    await ui.press("Enter", { repeat: true });
+    expect(ui.backend.execute).toHaveBeenCalledTimes(1);
+    await ui.press("Enter");
+    expect(ui.backend.execute).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the selected result when the same query is searched again", async () => {
+    const results = { x: [...three, item("d")], y: three };
+    const ui = await mount(results);
+    await ui.type("x");
+    await ui.press("ArrowUp");
+    expect(ui.selected()).toBe(3);
+    results.x = [item("new"), ...results.x];
+    ui.handlers["index-updated"]!();
+    await flush();
+    expect(ui.selected()).toBe(4);
+    await ui.press("Enter");
+    expect(ui.backend.execute).toHaveBeenLastCalledWith("d", false);
+    results.x = three;
+    ui.handlers["index-updated"]!();
+    await flush();
+    expect(ui.selected()).toBe(0);
+    await ui.press("ArrowDown");
+    await ui.type("y");
+    expect(ui.selected()).toBe(0);
+  });
+
   it("does nothing on Enter or arrows without results, and ignores other keys", async () => {
     const ui = await mount();
     await ui.press("ArrowDown");

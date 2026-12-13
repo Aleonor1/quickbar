@@ -27,7 +27,9 @@ const SIGNIFICANT_DIGITS: usize = 12;
 
 const CONSTANTS: [(&str, f64); 2] = [("pi", std::f64::consts::PI), ("e", std::f64::consts::E)];
 
-const FUNCTIONS: [(&str, fn(f64) -> f64); 10] = [
+type Function = fn(f64) -> f64;
+
+const FUNCTIONS: [(&str, Function); 10] = [
     ("sqrt", f64::sqrt),
     ("abs", f64::abs),
     ("round", f64::round),
@@ -148,7 +150,7 @@ pub fn format(value: f64) -> String {
     format!("{sign}{body}")
 }
 
-fn function(name: &str) -> Option<fn(f64) -> f64> {
+fn function(name: &str) -> Option<Function> {
     FUNCTIONS.iter().find(|(n, _)| *n == name).map(|(_, f)| *f)
 }
 
@@ -399,7 +401,7 @@ mod tests {
         ] {
             assert_close(text, want);
         }
-        assert_close("2*pi", 6.283185307179586);
+        assert_close("2*pi", std::f64::consts::TAU);
     }
 
     #[test]
@@ -626,7 +628,7 @@ mod tests {
             (1e-7, "1e-7"),
             (-1.5e20, "-1.5e20"),
             (1.25e-9, "1.25e-9"),
-            (6.283185307179586, "6.28318530718"),
+            (std::f64::consts::TAU, "6.28318530718"),
             (f64::NAN, "NaN"),
         ] {
             assert_eq!(format(value), want, "{value:?}");

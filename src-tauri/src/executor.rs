@@ -1,6 +1,7 @@
 //! Performs an action the core decided on. Glue only: what runs comes from
 //! the core's `Outcome` and `os::command_for`.
 
+use quickbar_core::hotkey;
 use quickbar_core::item::{Action, InternalCommand};
 use quickbar_core::os::{command_for, CommandLine};
 use quickbar_core::settings::Settings;
@@ -64,14 +65,9 @@ fn internal(
             if let Some(warning) = &warning {
                 log::warn!("{warning}");
             }
-            let hotkey = window::set_hotkey(app, &settings.hotkey);
+            let registered = window::set_hotkey(app, &settings.hotkey);
             state.engine.set_settings(settings);
-            let problems: Vec<String> = warning.into_iter().chain(hotkey.err()).collect();
-            if problems.is_empty() {
-                Ok(Some("Settings reloaded".into()))
-            } else {
-                Err(problems.join(" "))
-            }
+            hotkey::reload_result(warning, registered).map(Some)
         }
         // Clipboard history arrives with QB-6, which clears it here.
         InternalCommand::ClearClipboardHistory => Ok(None),

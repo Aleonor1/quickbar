@@ -82,9 +82,7 @@ pub fn run() {
                 hotkey: Mutex::default(),
             });
             // A hotkey that cannot be registered falls back to the default.
-            if window::set_hotkey(app.handle(), &settings.hotkey).is_err() {
-                let _ = window::set_hotkey(app.handle(), &Settings::default().hotkey);
-            }
+            window::register_hotkey(app.handle(), &settings.hotkey);
             tray::init(app.handle(), &settings.hotkey, settings.launch_at_login);
             Ok(())
         })

@@ -56,6 +56,8 @@ test("arrows move and wrap the selection, Shift+Enter runs the alternate, hover 
   await search.press("Shift+Enter");
   await expect.poll(() => calls(page, "execute")).toEqual([["file:raport", true]]);
 
+  // The run hid the window; a click works again once it is shown.
+  await page.evaluate(() => window.__quickbarDemo!.emit("shown"));
   await search.fill("quickbar");
   await options.nth(2).hover();
   await expect(options.nth(2)).toHaveAttribute("aria-selected", "true");
@@ -91,6 +93,7 @@ test("showing the window clears, focuses, and lists recent items", async ({ page
 });
 
 test("no results, confirm, and error states show in the list and the footer", async ({ page }) => {
+  await page.clock.install();
   const search = await open(page);
   await search.fill("zzz");
   await expect(page.getByText("No results")).toBeVisible();
@@ -100,9 +103,13 @@ test("no results, confirm, and error states show in the list and the footer", as
   await expect(page.locator("footer")).toHaveText("Press Enter again to restart");
   expect(await calls(page, "hide")).toEqual([]);
   await expectNoSeriousA11yIssues(page);
+  // Past the pause that keeps a double tap from confirming.
+  await page.clock.fastForward(700);
   await search.press("Enter");
   await expect.poll(() => calls(page, "hide")).toHaveLength(1);
 
+  // The run hid the window; Enter works again once it is shown.
+  await page.evaluate(() => window.__quickbarDemo!.emit("shown"));
   await search.fill("broken");
   await search.press("Enter");
   await expect(page.locator("footer")).toHaveText("Could not open Broken shortcut");
@@ -162,4 +169,20 @@ test("a double or held Enter on a confirm item asks once and runs nothing", asyn
   await expect(page.locator("footer")).toHaveText("Press Enter again to restart");
   expect(await calls(page, "execute")).toHaveLength(2);
   expect(await calls(page, "hide")).toEqual([]);
+});
+
+test("a double click on a confirm row asks once and runs nothing", async ({ page }) => {
+  await page.clock.install();
+  const search = await open(page);
+  await search.fill("restart");
+  const restart = page.getByRole("option", { name: /Restart/ });
+  await restart.dblclick();
+  await expect(page.locator("footer")).toHaveText("Press Enter again to restart");
+  expect(await calls(page, "execute")).toEqual([["sys:restart", false]]);
+  expect(await calls(page, "hide")).toEqual([]);
+  // Past the pause, a click confirms and runs it.
+  await page.clock.fastForward(700);
+  await restart.click();
+  await expect.poll(() => calls(page, "hide")).toHaveLength(1);
+  expect(await calls(page, "execute")).toHaveLength(2);
 });

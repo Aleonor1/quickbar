@@ -40,3 +40,13 @@ Files and folders under Desktop, Documents, and Downloads (or `fileRoots`). The 
 | 8 | Create `Desktop\node_modules\leftover.js` and a file nested 14 folders deep, then search `leftover` and the deep file's name. | Neither is listed. |
 | 9 | Copy 200 files into `Documents\Bulk` at once, then search for one of them. | It is listed within 2 seconds and the bar never freezes while the copy runs. |
 | 10 | Set `fileRoots` to a single folder in `settings.json` and restart quickbar. | Only entries under that folder are listed; Desktop files are not. Set `fileRoots` back to `[]`. |
+
+## QB-3 Calculator
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Show the bar and type `12*7+3`. | The first result is `= 87` with the subtitle "Calculator · Enter to copy", above any app match. |
+| 2 | Press Enter, then paste into Notepad with Ctrl+V. | The bar hides and Notepad receives `87`. |
+| 3 | Type `10,5*2`, press Enter, paste. | `21` is pasted. |
+| 4 | Type `1/0`, then `2+`, then `chrome`. | No calculator result appears for any of them. |
+| 5 | Type `calc`, run the Windows Calculator app, then show the bar with an empty query. | The calculator answer from step 1 is not listed as a recent item. |

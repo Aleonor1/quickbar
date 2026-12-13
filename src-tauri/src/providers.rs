@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use quickbar_core::calc::CalcProvider;
 use quickbar_core::commands::CommandsProvider;
 use quickbar_core::engine::Engine;
 use quickbar_core::files::FileProvider;
@@ -23,4 +24,7 @@ pub fn register(engine: &mut Engine, settings: &Settings, app: &AppHandle) {
     ));
     engine.add_provider(Box::new(files.clone()));
     files_watch::start(files, settings, app.clone());
+
+    // QB-3 calculator
+    engine.add_provider(Box::new(CalcProvider));
 }

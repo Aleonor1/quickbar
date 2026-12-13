@@ -1,0 +1,629 @@
+//! The search engine: asks every provider, ranks, remembers what ran.
+
+use std::collections::HashMap;
+use std::io;
+use std::path::Path;
+use std::sync::Mutex;
+
+use crate::frecency::Usage;
+use crate::item::{Action, InternalCommand, ResultItem};
+use crate::matcher::Query;
+use crate::provider::{Candidate, Provider};
+use crate::settings::Settings;
+
+/// A second execute of a candidate with `confirm` within this many seconds
+/// runs it.
+pub const CONFIRM_WINDOW_SECS: u64 = 5;
+
+/// What the shell should do after `Engine::execute`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    /// Perform `action`, then hide the window when `hide` is set.
+    Run { action: Action, hide: bool },
+    /// Ask first: show `message` and wait for a second execute.
+    Confirm { message: String },
+    /// The id is not in the latest results.
+    Unknown,
+}
+
+pub struct Engine {
+    providers: Vec<Box<dyn Provider>>,
+    state: Mutex<State>,
+}
+
+struct State {
+    settings: Settings,
+    usage: Usage,
+    /// The folded query of the latest search and its results, by id.
+    last_query: String,
+    last: HashMap<String, Candidate>,
+    /// The candidate waiting for a confirming second execute, and since when.
+    pending: Option<(String, u64)>,
+}
+
+/// Tie-break order between providers; any other provider comes after these.
+const PROVIDER_PRIORITY: [&str; 5] = ["apps", "commands", "system", "files", "clipboard"];
+
+impl Engine {
+    pub fn new(settings: Settings) -> Self {
+        Engine {
+            providers: Vec::new(),
+            state: Mutex::new(State {
+                settings,
+                usage: Usage::default(),
+                last_query: String::new(),
+                last: HashMap::new(),
+                pending: None,
+            }),
+        }
+    }
+
+    pub fn add_provider(&mut self, provider: Box<dyn Provider>) {
+        self.providers.push(provider);
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.state.lock().unwrap().settings.clone()
+    }
+
+    /// Replaces the settings, e.g. after "Reload quickbar settings".
+    pub fn set_settings(&self, settings: Settings) {
+        self.state.lock().unwrap().settings = settings;
+    }
+
+    /// Replaces the learned usage, e.g. with the store loaded at startup.
+    pub fn set_usage(&self, usage: Usage) {
+        self.state.lock().unwrap().usage = usage;
+    }
+
+    /// Saves the learned usage to `path`.
+    pub fn save_usage(&self, path: &Path) -> io::Result<()> {
+        let usage = self.state.lock().unwrap().usage.clone();
+        usage.save(path)
+    }
+
+    /// The ranked results for `text`; for an empty query, the most-used
+    /// items ("recent").
+    pub fn search(&self, text: &str) -> Vec<ResultItem> {
+        let query = Query::new(text);
+        let found = if query.is_empty() {
+            self.recent()
+        } else {
+            self.ranked(&query)
+        };
+        let items = found.iter().map(|c| c.item.clone()).collect();
+        let mut state = self.state.lock().unwrap();
+        state.last_query = query.folded().to_string();
+        state.last = found.into_iter().map(|c| (c.item.id.clone(), c)).collect();
+        items
+    }
+
+    /// Runs the result `id` from the latest search at `now` (unix seconds):
+    /// its alternate action when `alt` is set and it has one.
+    pub fn execute(&self, id: &str, alt: bool, now: u64) -> Outcome {
+        let mut guard = self.state.lock().unwrap();
+        let state = &mut *guard;
+        let pending = state.pending.take();
+        let Some(candidate) = state.last.get(id).cloned() else {
+            return Outcome::Unknown;
+        };
+        if let Some(message) = candidate.confirm {
+            let confirmed = pending.is_some_and(|(waiting, since)| {
+                waiting == id && now.saturating_sub(since) <= CONFIRM_WINDOW_SECS
+            });
+            if !confirmed {
+                state.pending = Some((id.to_string(), now));
+                return Outcome::Confirm { message };
+            }
+        }
+        if candidate.remember {
+            state.usage.record(id, &state.last_query, now);
+        }
+        let action = match candidate.alt_action {
+            Some(alt_action) if alt => alt_action,
+            _ => candidate.action,
+        };
+        // Reloading settings keeps the bar open to show how it went.
+        let hide = action
+            != Action::Internal {
+                command: InternalCommand::ReloadSettings,
+            };
+        Outcome::Run { action, hide }
+    }
+
+    /// Every provider's candidates for `query`, with the provider's priority.
+    fn collect(&self, query: &Query) -> Vec<(usize, Candidate)> {
+        let mut found = Vec::new();
+        for provider in &self.providers {
+            let priority = PROVIDER_PRIORITY
+                .iter()
+                .position(|p| *p == provider.id())
+                .unwrap_or(PROVIDER_PRIORITY.len());
+            let mut out = Vec::new();
+            provider.search(query, &mut out);
+            found.extend(out.into_iter().map(|c| (priority, c)));
+        }
+        found
+    }
+
+    fn ranked(&self, query: &Query) -> Vec<Candidate> {
+        let found = self.collect(query);
+        let state = self.state.lock().unwrap();
+        // Every weight decays by the same factor over time, so weights taken
+        // at the latest use order exactly like weights taken now.
+        let now = state.usage.latest();
+        let mut keyed: Vec<_> = found
+            .into_iter()
+            .map(|(priority, c)| {
+                let picks = state.usage.picks(&c.item.id, query.folded());
+                (picks, state.usage.weight(&c.item.id, now), priority, c)
+            })
+            .collect();
+        keyed.sort_by(
+            |(picks_a, weight_a, priority_a, a), (picks_b, weight_b, priority_b, b)| {
+                b.pinned
+                    .cmp(&a.pinned)
+                    .then(picks_b.cmp(picks_a))
+                    .then(b.matched.tier.cmp(&a.matched.tier))
+                    .then(weight_b.total_cmp(weight_a))
+                    .then(b.matched.score.cmp(&a.matched.score))
+                    .then(priority_a.cmp(priority_b))
+                    .then(a.item.title.cmp(&b.item.title))
+            },
+        );
+        let (fallbacks, ranked): (Vec<_>, Vec<_>) =
+            keyed.into_iter().map(|(.., c)| c).partition(|c| c.fallback);
+        ranked
+            .into_iter()
+            .take(state.settings.max_results)
+            .chain(fallbacks)
+            .collect()
+    }
+
+    /// The most-used items, each found again through the query that picked
+    /// it most; items no provider returns any more are skipped.
+    fn recent(&self) -> Vec<Candidate> {
+        let (wanted, max) = {
+            let state = self.state.lock().unwrap();
+            let usage = &state.usage;
+            let wanted: Vec<(String, String)> = usage
+                .most_used(usage.latest())
+                .into_iter()
+                .filter_map(|id| Some((id.to_string(), usage.best_query(id)?.to_string())))
+                .collect();
+            (wanted, state.settings.max_results)
+        };
+        let mut recent = Vec::new();
+        for (id, query) in wanted {
+            if recent.len() == max {
+                break;
+            }
+            let found = self.collect(&Query::new(&query));
+            recent.extend(found.into_iter().map(|(_, c)| c).find(|c| c.item.id == id));
+        }
+        recent
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::CommandsProvider;
+    use crate::item::Kind;
+    use crate::matcher::{score, Match, Target, Tier};
+    use crate::provider::tests::item;
+    use crate::tests::temp_dir;
+
+    /// Returns its candidates for any non-empty query, with the match given.
+    struct Fixed {
+        id: &'static str,
+        candidates: Vec<Candidate>,
+    }
+
+    impl Provider for Fixed {
+        fn id(&self) -> &'static str {
+            self.id
+        }
+
+        fn search(&self, query: &Query, out: &mut Vec<Candidate>) {
+            if !query.is_empty() {
+                out.extend(self.candidates.iter().cloned());
+            }
+        }
+    }
+
+    /// Matches its titles with the real matcher.
+    struct Titles(Vec<Candidate>);
+
+    impl Provider for Titles {
+        fn id(&self) -> &'static str {
+            "apps"
+        }
+
+        fn search(&self, query: &Query, out: &mut Vec<Candidate>) {
+            for c in &self.0 {
+                if let Some(matched) = score(query, &Target::new(&c.item.title)) {
+                    out.push(Candidate {
+                        matched,
+                        ..c.clone()
+                    });
+                }
+            }
+        }
+    }
+
+    fn open(id: &str) -> Action {
+        Action::Open { target: id.into() }
+    }
+
+    fn cand(id: &str, tier: Tier, score: u32) -> Candidate {
+        Candidate::new(item(id, id), open(id), Match { tier, score })
+    }
+
+    fn engine(max_results: usize, providers: Vec<Box<dyn Provider>>) -> Engine {
+        let mut engine = Engine::new(Settings {
+            max_results,
+            ..Settings::default()
+        });
+        for p in providers {
+            engine.add_provider(p);
+        }
+        engine
+    }
+
+    fn fixed(id: &'static str, candidates: Vec<Candidate>) -> Box<dyn Provider> {
+        Box::new(Fixed { id, candidates })
+    }
+
+    fn ids(results: &[ResultItem]) -> Vec<&str> {
+        results.iter().map(|r| r.id.as_str()).collect()
+    }
+
+    fn run(engine: &Engine, id: &str, now: u64) -> Outcome {
+        engine.execute(id, false, now)
+    }
+
+    #[test]
+    fn ranks_by_tier_then_score_then_provider_then_title() {
+        let engine = engine(
+            8,
+            vec![
+                fixed(
+                    "files",
+                    vec![
+                        cand("f:sub", Tier::Substring, 50),
+                        cand("f:tie", Tier::Prefix, 10),
+                    ],
+                ),
+                fixed("zzz", vec![cand("z:tie", Tier::Prefix, 10)]),
+                fixed(
+                    "apps",
+                    vec![
+                        cand("a:b-tie", Tier::Prefix, 10),
+                        cand("a:a-tie", Tier::Prefix, 10),
+                        cand("a:prefix-high", Tier::Prefix, 90),
+                        cand("a:exact", Tier::Exact, 1),
+                    ],
+                ),
+            ],
+        );
+        assert_eq!(
+            ids(&engine.search("x")),
+            [
+                "a:exact",
+                "a:prefix-high",
+                "a:a-tie",
+                "a:b-tie",
+                "f:tie",
+                "z:tie",
+                "f:sub"
+            ]
+        );
+    }
+
+    #[test]
+    fn provider_priority_is_apps_commands_system_files_clipboard() {
+        let providers = ["clipboard", "files", "system", "commands", "apps"]
+            .into_iter()
+            .map(|p| fixed(p, vec![cand(&format!("{p}:x"), Tier::Prefix, 1)]))
+            .collect();
+        let engine = engine(8, providers);
+        assert_eq!(
+            ids(&engine.search("x")),
+            ["apps:x", "commands:x", "system:x", "files:x", "clipboard:x"]
+        );
+    }
+
+    #[test]
+    fn pinned_comes_first_and_fallbacks_last_whatever_their_tier() {
+        let pinned = Candidate {
+            pinned: true,
+            ..cand("calc", Tier::Fuzzy, 0)
+        };
+        let fallback = Candidate {
+            fallback: true,
+            ..cand("web:search", Tier::Exact, 99)
+        };
+        let engine = engine(
+            8,
+            vec![fixed(
+                "apps",
+                vec![fallback, cand("a:exact", Tier::Exact, 1), pinned],
+            )],
+        );
+        assert_eq!(ids(&engine.search("x")), ["calc", "a:exact", "web:search"]);
+    }
+
+    #[test]
+    fn returns_at_most_max_results_plus_the_fallbacks() {
+        let fallback = Candidate {
+            fallback: true,
+            ..cand("web:search", Tier::Fuzzy, 0)
+        };
+        let engine = engine(
+            2,
+            vec![fixed(
+                "apps",
+                vec![
+                    cand("a:1", Tier::Exact, 3),
+                    cand("a:2", Tier::Exact, 2),
+                    cand("a:3", Tier::Exact, 1),
+                    fallback,
+                ],
+            )],
+        );
+        assert_eq!(ids(&engine.search("x")), ["a:1", "a:2", "web:search"]);
+        engine.set_settings(Settings {
+            max_results: 1,
+            ..Settings::default()
+        });
+        assert_eq!(engine.settings().max_results, 1);
+        assert_eq!(ids(&engine.search("x")), ["a:1", "web:search"]);
+    }
+
+    #[test]
+    fn an_executed_item_ranks_first_for_its_query_and_wins_its_tier_for_others() {
+        let engine = engine(
+            8,
+            vec![fixed(
+                "apps",
+                vec![
+                    cand("a:exact", Tier::Exact, 1),
+                    cand("a:sub-low", Tier::Substring, 10),
+                    cand("a:sub-high", Tier::Substring, 20),
+                ],
+            )],
+        );
+        assert_eq!(
+            ids(&engine.search("ch")),
+            ["a:exact", "a:sub-high", "a:sub-low"]
+        );
+        assert!(matches!(
+            run(&engine, "a:sub-low", 1_000),
+            Outcome::Run { .. }
+        ));
+        assert_eq!(
+            ids(&engine.search("CH ")),
+            ["a:sub-low", "a:exact", "a:sub-high"]
+        );
+        assert_eq!(
+            ids(&engine.search("chr")),
+            ["a:exact", "a:sub-low", "a:sub-high"]
+        );
+    }
+
+    #[test]
+    fn learned_items_rank_by_picks_and_recency_ranks_by_decayed_weight() {
+        let mut usage = Usage::default();
+        usage.record("a:once", "x", 10);
+        usage.record("a:twice", "x", 10);
+        usage.record("a:twice", "x", 10);
+        // Two uses long ago weigh less than one use now.
+        usage.record("a:old", "y", 10);
+        usage.record("a:old", "y", 10);
+        usage.record("a:new", "y", 10 + 30 * 24 * 60 * 60);
+        let engine = engine(
+            8,
+            vec![fixed(
+                "apps",
+                vec![
+                    cand("a:exact", Tier::Exact, 1),
+                    cand("a:once", Tier::Fuzzy, 1),
+                    cand("a:twice", Tier::Fuzzy, 1),
+                    cand("a:old", Tier::Prefix, 1),
+                    cand("a:new", Tier::Prefix, 1),
+                ],
+            )],
+        );
+        engine.set_usage(usage);
+        assert_eq!(
+            ids(&engine.search("x")),
+            ["a:twice", "a:once", "a:exact", "a:new", "a:old"]
+        );
+    }
+
+    #[test]
+    fn an_empty_query_lists_the_most_used_items() {
+        let titles = ["Chrome", "Code", "Calculator"].map(|t| {
+            Candidate::new(
+                item(&format!("app:{t}"), t),
+                open(t),
+                Match {
+                    tier: Tier::Exact,
+                    score: 0,
+                },
+            )
+        });
+        let engine = engine(8, vec![Box::new(Titles(titles.to_vec()))]);
+        assert!(engine.search("").is_empty());
+
+        let mut usage = Usage::default();
+        for _ in 0..5 {
+            usage.record("app:Uninstalled", "unin", 100);
+        }
+        for _ in 0..3 {
+            usage.record("app:Chrome", "chr", 100);
+        }
+        usage.record("app:Code", "co", 100);
+        engine.set_usage(usage);
+        assert_eq!(ids(&engine.search("")), ["app:Chrome", "app:Code"]);
+        assert!(matches!(run(&engine, "app:Code", 200), Outcome::Run { .. }));
+
+        engine.set_settings(Settings {
+            max_results: 1,
+            ..Settings::default()
+        });
+        assert_eq!(ids(&engine.search("  ")), ["app:Chrome"]);
+    }
+
+    #[test]
+    fn a_confirm_candidate_asks_first_and_runs_on_a_second_execute_within_5_seconds() {
+        let restart = Candidate {
+            confirm: Some("Press Enter again to restart".into()),
+            ..cand("sys:restart", Tier::Prefix, 1)
+        };
+        let engine = engine(
+            8,
+            vec![fixed(
+                "system",
+                vec![restart, cand("sys:lock", Tier::Prefix, 1)],
+            )],
+        );
+        engine.search("re");
+        let ask = Outcome::Confirm {
+            message: "Press Enter again to restart".into(),
+        };
+        assert_eq!(CONFIRM_WINDOW_SECS, 5);
+        assert_eq!(run(&engine, "sys:restart", 100), ask);
+        assert!(matches!(
+            run(&engine, "sys:restart", 104),
+            Outcome::Run { .. }
+        ));
+        assert_eq!(run(&engine, "sys:restart", 105), ask);
+        assert!(matches!(
+            run(&engine, "sys:restart", 110),
+            Outcome::Run { .. }
+        ));
+        assert_eq!(run(&engine, "sys:restart", 200), ask);
+        assert_eq!(run(&engine, "sys:restart", 206), ask);
+        assert!(matches!(
+            run(&engine, "sys:restart", 207),
+            Outcome::Run { .. }
+        ));
+        // Running something else in between asks again.
+        assert_eq!(run(&engine, "sys:restart", 300), ask);
+        assert!(matches!(run(&engine, "sys:lock", 301), Outcome::Run { .. }));
+        assert_eq!(run(&engine, "sys:restart", 302), ask);
+    }
+
+    #[test]
+    fn an_unknown_id_is_unknown() {
+        let engine = engine(8, vec![fixed("apps", vec![cand("a:1", Tier::Exact, 1)])]);
+        assert_eq!(run(&engine, "a:1", 1), Outcome::Unknown);
+        engine.search("x");
+        assert_eq!(run(&engine, "a:missing", 1), Outcome::Unknown);
+    }
+
+    #[test]
+    fn alt_runs_the_alternate_action_when_there_is_one() {
+        let with_alt = Candidate {
+            alt_action: Some(Action::Reveal {
+                path: "C:\\a.txt".into(),
+            }),
+            ..cand("file:a", Tier::Exact, 1)
+        };
+        let engine = engine(
+            8,
+            vec![fixed(
+                "files",
+                vec![with_alt, cand("file:b", Tier::Exact, 1)],
+            )],
+        );
+        engine.search("a");
+        assert_eq!(
+            engine.execute("file:a", true, 1),
+            Outcome::Run {
+                action: Action::Reveal {
+                    path: "C:\\a.txt".into()
+                },
+                hide: true
+            }
+        );
+        assert_eq!(
+            engine.execute("file:a", false, 1),
+            Outcome::Run {
+                action: open("file:a"),
+                hide: true
+            }
+        );
+        assert_eq!(
+            engine.execute("file:b", true, 1),
+            Outcome::Run {
+                action: open("file:b"),
+                hide: true
+            }
+        );
+    }
+
+    #[test]
+    fn a_candidate_that_is_not_remembered_is_not_learned() {
+        let calc = Candidate {
+            remember: false,
+            ..cand("calc", Tier::Fuzzy, 1)
+        };
+        let engine = engine(
+            8,
+            vec![fixed("calc", vec![calc, cand("a:exact", Tier::Exact, 1)])],
+        );
+        engine.search("12");
+        assert!(matches!(run(&engine, "calc", 1), Outcome::Run { .. }));
+        assert_eq!(ids(&engine.search("12")), ["a:exact", "calc"]);
+        assert!(engine.search("").is_empty());
+    }
+
+    #[test]
+    fn quit_runs_from_the_commands_provider() {
+        let mut engine = Engine::new(Settings::default());
+        engine.add_provider(Box::new(CommandsProvider::new()));
+        let results = engine.search("quit");
+        assert_eq!(results[0].title, "Quit quickbar");
+        assert_eq!(results[0].kind, Kind::Command);
+        assert_eq!(
+            run(&engine, "cmd:quit", 1),
+            Outcome::Run {
+                action: Action::Internal {
+                    command: InternalCommand::Quit
+                },
+                hide: true
+            }
+        );
+    }
+
+    #[test]
+    fn reload_settings_keeps_the_window_open() {
+        let mut engine = Engine::new(Settings::default());
+        engine.add_provider(Box::new(CommandsProvider::new()));
+        engine.search("reload");
+        assert_eq!(
+            run(&engine, "cmd:reload", 1),
+            Outcome::Run {
+                action: Action::Internal {
+                    command: InternalCommand::ReloadSettings
+                },
+                hide: false
+            }
+        );
+    }
+
+    #[test]
+    fn saves_the_learned_usage() {
+        let path = temp_dir("engine-usage").join("usage.json");
+        let engine = engine(8, vec![fixed("apps", vec![cand("a:1", Tier::Exact, 1)])]);
+        engine.search("Ch");
+        run(&engine, "a:1", 42);
+        engine.save_usage(&path).unwrap();
+        let (usage, warning) = Usage::load(&path);
+        assert_eq!(warning, None);
+        assert_eq!(usage.picks("a:1", "ch"), 1);
+    }
+}

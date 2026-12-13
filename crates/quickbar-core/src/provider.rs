@@ -1,0 +1,128 @@
+//! The contract every source of results implements.
+
+use std::sync::Arc;
+
+use crate::item::{Action, ResultItem};
+use crate::matcher::{Match, Query};
+
+/// A source of results. `search` runs on every keystroke, in memory only.
+pub trait Provider: Send + Sync {
+    /// Stable provider id, e.g. `"apps"`; it sets the tie-break priority.
+    fn id(&self) -> &'static str;
+    /// Appends a candidate for every item that matches `query`.
+    fn search(&self, query: &Query, out: &mut Vec<Candidate>);
+}
+
+/// A shared provider is a provider too, so a background indexer can keep a
+/// handle on the provider the engine owns.
+impl<P: Provider + ?Sized> Provider for Arc<P> {
+    fn id(&self) -> &'static str {
+        (**self).id()
+    }
+
+    fn search(&self, query: &Query, out: &mut Vec<Candidate>) {
+        (**self).search(query, out)
+    }
+}
+
+/// One match from a provider, with everything the engine needs to rank and
+/// run it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Candidate {
+    pub item: ResultItem,
+    pub action: Action,
+    /// Run instead of `action` on Shift+Enter or Ctrl+Enter.
+    pub alt_action: Option<Action>,
+    pub matched: Match,
+    /// Ranked below every other result (web search).
+    pub fallback: bool,
+    /// Ranked above every other result (calculator answer).
+    pub pinned: bool,
+    /// Asked before running: the first execute returns this message.
+    pub confirm: Option<String>,
+    /// `false` keeps the candidate out of frecency.
+    pub remember: bool,
+}
+
+impl Candidate {
+    /// A plain candidate: no alternate action, not pinned, not a fallback,
+    /// no confirmation, remembered.
+    pub fn new(item: ResultItem, action: Action, matched: Match) -> Self {
+        Candidate {
+            item,
+            action,
+            alt_action: None,
+            matched,
+            fallback: false,
+            pinned: false,
+            confirm: None,
+            remember: true,
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::item::Kind;
+    use crate::matcher::{score, Target};
+
+    pub(crate) fn item(id: &str, title: &str) -> ResultItem {
+        ResultItem {
+            id: id.into(),
+            title: title.into(),
+            subtitle: String::new(),
+            kind: Kind::App,
+            icon: None,
+        }
+    }
+
+    struct One;
+
+    impl Provider for One {
+        fn id(&self) -> &'static str {
+            "one"
+        }
+
+        fn search(&self, query: &Query, out: &mut Vec<Candidate>) {
+            if let Some(matched) = score(query, &Target::new("Notepad")) {
+                let action = Action::Open {
+                    target: "notepad".into(),
+                };
+                out.push(Candidate::new(
+                    item("one:notepad", "Notepad"),
+                    action,
+                    matched,
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn a_new_candidate_is_plain() {
+        let matched = score(&Query::new("note"), &Target::new("Notepad")).unwrap();
+        let action = Action::Open {
+            target: "notepad".into(),
+        };
+        let candidate = Candidate::new(item("one:notepad", "Notepad"), action.clone(), matched);
+        assert_eq!(candidate.item.id, "one:notepad");
+        assert_eq!(candidate.action, action);
+        assert_eq!(candidate.matched, matched);
+        assert_eq!(candidate.alt_action, None);
+        assert!(!candidate.fallback);
+        assert!(!candidate.pinned);
+        assert_eq!(candidate.confirm, None);
+        assert!(candidate.remember);
+    }
+
+    #[test]
+    fn a_shared_provider_searches_like_the_provider_it_shares() {
+        let shared: Arc<dyn Provider> = Arc::new(One);
+        let boxed: Box<dyn Provider> = Box::new(Arc::clone(&shared));
+        assert_eq!(boxed.id(), "one");
+        let mut out = Vec::new();
+        boxed.search(&Query::new("note"), &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].item.title, "Notepad");
+    }
+}

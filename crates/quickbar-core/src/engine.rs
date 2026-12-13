@@ -188,6 +188,7 @@ impl Engine {
                     .then(weight_b.total_cmp(weight_a))
                     .then(b.matched.score.cmp(&a.matched.score))
                     .then(priority_a.cmp(priority_b))
+                    .then(b.order.cmp(&a.order))
                     .then(a.item.title.cmp(&b.item.title))
             },
         );
@@ -390,6 +391,22 @@ mod tests {
                 "f:sub"
             ]
         );
+    }
+
+    #[test]
+    fn a_providers_own_order_breaks_ties_after_priority_and_before_the_title() {
+        let ordered = |id: &str, score: u32, order: u32| Candidate {
+            order,
+            ..cand(id, Tier::Prefix, score)
+        };
+        let files = vec![
+            ordered("f:a", 10, 0),
+            ordered("f:b", 10, 7),
+            ordered("f:c", 11, 0),
+        ];
+        let apps = vec![cand("a:z", Tier::Prefix, 10)];
+        let engine = engine(8, vec![fixed("files", files), fixed("apps", apps)]);
+        assert_eq!(ids(&engine.search("x")), ["f:c", "a:z", "f:b", "f:a"]);
     }
 
     #[test]

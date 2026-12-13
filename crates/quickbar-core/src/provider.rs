@@ -51,6 +51,10 @@ pub struct Candidate {
     /// Run instead of `action` on Shift+Enter or Ctrl+Enter.
     pub alt_action: Option<Action>,
     pub matched: Match,
+    /// The provider's own order, higher first, 0 by default: compared after
+    /// provider priority and before the title, so it only breaks ties inside
+    /// one provider and `matched` stays comparable across providers.
+    pub order: u32,
     /// Ranked below every other result (web search).
     pub fallback: bool,
     /// Ranked above every other result (calculator answer).
@@ -62,14 +66,15 @@ pub struct Candidate {
 }
 
 impl Candidate {
-    /// A plain candidate: no alternate action, not pinned, not a fallback,
-    /// no confirmation, remembered.
+    /// A plain candidate: no alternate action, no own order, not pinned, not
+    /// a fallback, no confirmation, remembered.
     pub fn new(item: ResultItem, action: Action, matched: Match) -> Self {
         Candidate {
             item,
             action,
             alt_action: None,
             matched,
+            order: 0,
             fallback: false,
             pinned: false,
             confirm: None,

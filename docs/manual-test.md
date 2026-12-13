@@ -23,3 +23,13 @@ Settings and usage live in `%APPDATA%\dev.quickbar.app\` (`settings.json`, `usag
 | 13 | Show the bar and press Alt+F4. | The bar hides and quickbar keeps running: Alt+Space shows it again. |
 | 14 | Set `"hotkey": "Ctrl+Nope"`, reload settings, then press Alt+Space. | The footer says the hotkey was not registered and that Alt+Space still opens quickbar; Alt+Space still works. Set it back to `Alt+Space` and reload. |
 | 15 | Quit quickbar, set `"hotkey": "Ctrl+Nope"`, start quickbar, press Alt+Space. | The bar appears: an invalid hotkey at startup falls back to Alt+Space, and the log has the warning. Set it back to `Alt+Space`. |
+
+## QB-3 Calculator
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Show the bar and type `12*7+3`. | The first result is `= 87` with the subtitle "Calculator · Enter to copy", above any app match. |
+| 2 | Press Enter, then paste into Notepad with Ctrl+V. | The bar hides and Notepad receives `87`. |
+| 3 | Type `10,5*2`, press Enter, paste. | `21` is pasted. |
+| 4 | Type `1/0`, then `2+`, then `chrome`. | No calculator result appears for any of them. |
+| 5 | Type `calc`, run the Windows Calculator app, then show the bar with an empty query. | The calculator answer from step 1 is not listed as a recent item. |

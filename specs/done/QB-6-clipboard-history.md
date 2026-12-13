@@ -1,7 +1,7 @@
 ---
 id: QB-6
 title: Clipboard history
-status: In Review
+status: Done
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-1]
@@ -62,3 +62,7 @@ Clipboard rows use the same row component; the title is monospace-free plain tex
 - 2026-12-13 impl-QB-6: round 1 answered: keyed ids and a redacted execute log line, filters match a stored 1024-character prefix (no fuzzy tier), formats fail closed (unregistered, unreadable), demo "Clear clipboard history". Status stays In Review.
 - 2026-12-13 impl-QB-6: merged epic 9f9bffd (QB-2) into the branch; only CHANGELOG.md conflicted, both sides kept. Affected gates re-run green.
 - 2026-12-13 impl-QB-6: merged epic 4aa3786 (QB-4); conflicts in CHANGELOG, Cargo.toml, providers.rs, ipc.ts resolved keeping both sides; the demo now ends clip queries with the web search row like the core, and the clipboard tests expect it. Full gate chain green.
+- 2026-12-13 qa-QB-6: PASS at e17240c (round 1 findings fixed and mutation-proven) and at 66e98ab after the QB-2 and QB-4 epic merges (privacy paths unchanged); Windows listener NOT VERIFIABLE here, covered by manual-test steps 1 to 8 and 4b.
+- 2026-12-13 ui-QB-6: PASS at e17240c and at 66e98ab (browser scope: full Playwright 43 passed, C1 to C5, keyboard order, axe 0); Windows listener not verifiable here.
+- 2026-12-13 review-QB-6: PASS at e17240c (findings 1 to 4 fixed, filtered keystroke 0.05 to 1.6 ms at the limits) and final PASS at 66e98ab (merge resolution checked, Windows clippy clean, core and Vitest 2 of 2).
+- 2026-12-13 coordinator: merged into epic/EPIC-1-quickbar-v1 as 8de1b5b (PR #5, qa, review and ui PASS on 66e98ab; coverage gate re-run PASS, diff lines 513/513). Done.

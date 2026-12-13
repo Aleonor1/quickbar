@@ -1,7 +1,7 @@
 ---
 id: QB-4
 title: Web search and system commands
-status: Ready
+status: In Progress
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-1]
@@ -47,3 +47,7 @@ As a user, I can search the web or control my PC from the same bar, without fear
 ## UI Notes
 
 No new component. The footer message for `confirm` is QB-1's; the copy comes from the core.
+
+## Delivery log
+
+- 2026-12-13 impl-QB-4: In Progress. Branch story/QB-4-web-and-system from epic/EPIC-1-quickbar-v1 plus story/QB-1-foundation (57aaa80); standing approval from Aleonor1 for routine writes.

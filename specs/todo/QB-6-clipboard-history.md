@@ -1,7 +1,7 @@
 ---
 id: QB-6
 title: Clipboard history
-status: In Progress
+status: In Review
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-1]
@@ -55,3 +55,4 @@ Clipboard rows use the same row component; the title is monospace-free plain tex
 ## Delivery log
 
 - impl-QB-6: In Progress. Standing approval from Aleonor1 covers routine writes. Branch story/QB-6-clipboard-history built on story/QB-1-foundation (head 708ed3c).
+- impl-QB-6: In Review with pull request #5 (head 315ef51 plus this status commit). Routine write under the standing approval from Aleonor1.

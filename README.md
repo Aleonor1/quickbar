@@ -18,7 +18,7 @@ An instant, Spotlight-style launcher for Windows. Press **Alt+Space**, type, pre
 | Shift+Enter or Ctrl+Enter | Run its alternate action, such as showing a file in File Explorer |
 | Esc | Clear the text, then hide the bar |
 
-Type `settings` to open or reload `settings.json`, and `quit` to exit quickbar.
+Type `settings` to open `settings.json`, `reload` to re-read it, and `quit` to exit quickbar.
 
 ## Tray and settings
 
@@ -32,6 +32,16 @@ quickbar runs from the tray and only one copy runs at a time: starting it again 
 | Quit | Exits quickbar |
 
 The settings file is `%APPDATA%\dev.quickbar.app\settings.json`. If another app already uses the hotkey, quickbar shows a notification and keeps running: change `hotkey` in the file and type `reload` in the bar. On Windows 11 the bar uses the Mica backdrop and on Windows 10 acrylic.
+
+Reloading re-applies only some keys. The rest are read when quickbar starts, so after changing them quit quickbar and start it again.
+
+| Keys | When a change applies |
+| --- | --- |
+| `hotkey`, `maxResults`, `hideOnBlur` | On reload (type `reload` in the bar) |
+| `webSearchName`, `webSearchUrl`, `fileRoots`, `fileExcludes`, `fileMaxEntries`, `clipboardHistorySize` | After a restart of quickbar |
+| `launchAtLogin` | After a restart when edited in the file; the tray menu checkbox applies it at once |
+
+The footer says "Settings reloaded" whenever the file was read without problems, whichever keys you changed.
 
 ## Install
 

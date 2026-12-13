@@ -6,4 +6,5 @@ All notable changes to quickbar. Versions follow semver.
 
 - QB-3 Calculator: typing an expression such as `12*7+3` shows `= 87` as the first result and Enter copies the value; supports `+ - * / ^ %`, parentheses, `sqrt abs round floor ceil ln log sin cos tan`, `pi`, `e`, and a decimal comma.
 - QB-1 Foundation: Alt+Space shows a resident search bar; typing ranks results by match, learned picks, and recent use (diacritics ignored); Enter runs, Shift+Enter runs the alternate action, Esc clears then hides; quickbar commands to quit, open settings, and reload settings; `settings.json` with defaults; a demo backend for the UI in a plain browser.
+- QB-7 Tray, launch at login, single instance, window effects: a tray icon with a menu (open, launch at login, settings, quit), one running copy at a time, autostart that follows `launchAtLogin` in `settings.json`, a Mica or acrylic backdrop on Windows 11 and 10, and a notification when the hotkey is taken by another app.
 - Project scaffold: Tauri 2 shell, Rust core crate, TypeScript UI, unit, coverage, and end-to-end tooling, Windows CI build.

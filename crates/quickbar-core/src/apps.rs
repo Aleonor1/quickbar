@@ -82,14 +82,12 @@ fn walk(dir: &Path, found: &mut Vec<AppEntry>) {
     let mut entries: Vec<_> = read.flatten().collect();
     entries.sort_by_key(|entry| entry.path());
     for entry in entries {
-        let Ok(kind) = entry.file_type() else {
-            continue;
-        };
         let path = entry.path();
-        if kind.is_dir() {
-            walk(&path, found);
-        } else if kind.is_file() {
-            found.extend(shortcut_entry(path));
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() => walk(&path, found),
+            Ok(kind) if kind.is_file() => found.extend(shortcut_entry(path)),
+            // A link is not followed: it could loop back into the menu.
+            _ => {}
         }
     }
 }
@@ -312,6 +310,15 @@ mod tests {
         assert!(scan_shortcuts(&[]).is_empty());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_not_followed() {
+        let root = temp_dir("apps-scan-link");
+        fs::write(root.join("Real.lnk"), "").unwrap();
+        std::os::unix::fs::symlink(&root, root.join("loop")).unwrap();
+        assert_eq!(names(&scan_shortcuts(&[root])), ["Real"]);
+    }
+
     #[test]
     fn an_uninstaller_name_is_skipped_whatever_its_case_or_accents() {
         let root = temp_dir("apps-scan-fold");
@@ -391,6 +398,15 @@ mod tests {
         assert_eq!(roots, [tail("C:\\ProgramData"), tail("C:\\Roaming")]);
         assert_eq!(start_menu_roots(None, Some("C:\\Roaming".into())).len(), 1);
         assert!(start_menu_roots(None, None).is_empty());
+    }
+
+    #[test]
+    fn a_new_provider_is_the_apps_provider_and_lists_nothing() {
+        let provider = AppsProvider::default();
+        assert_eq!(provider.id(), "apps");
+        let mut found = Vec::new();
+        provider.search(&Query::new("a"), &mut found);
+        assert!(found.is_empty());
     }
 
     #[test]

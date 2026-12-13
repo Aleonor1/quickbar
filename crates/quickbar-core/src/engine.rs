@@ -282,16 +282,15 @@ mod tests {
         }
     }
 
-    /// `Titles` under any provider id, counting its searches.
+    /// `Titles`, counting its searches.
     struct Counted {
-        id: &'static str,
         titles: Titles,
         searches: Arc<AtomicUsize>,
     }
 
     impl Provider for Counted {
         fn id(&self) -> &'static str {
-            self.id
+            self.titles.id()
         }
 
         fn search(&self, query: &Query, out: &mut Vec<Candidate>) {
@@ -568,7 +567,7 @@ mod tests {
     #[test]
     fn an_empty_query_finds_the_recent_items_without_searching_the_providers() {
         let searches = Arc::new(AtomicUsize::new(0));
-        let counted = |id: &'static str, prefix: &str, title: &str| -> Box<dyn Provider> {
+        let counted = |prefix: &str, title: &str| -> Box<dyn Provider> {
             let candidates = (0..4)
                 .map(|i| {
                     let title = format!("{title} {i}");
@@ -584,18 +583,11 @@ mod tests {
                 })
                 .collect();
             Box::new(Counted {
-                id,
                 titles: Titles(candidates),
                 searches: Arc::clone(&searches),
             })
         };
-        let engine = engine(
-            8,
-            vec![
-                counted("apps", "app", "App"),
-                counted("files", "file", "File"),
-            ],
-        );
+        let engine = engine(8, vec![counted("app", "App"), counted("file", "File")]);
         // Eight items the providers know, the first used most, below forty
         // used more that no provider returns any more.
         let found = [
@@ -616,6 +608,9 @@ mod tests {
         engine.set_usage(usage);
         assert_eq!(ids(&engine.search("")), found);
         assert_eq!(searches.load(Ordering::SeqCst), 0);
+        // A typed query still searches each provider once.
+        assert_eq!(ids(&engine.search("app 0")), ["app:0"]);
+        assert_eq!(searches.load(Ordering::SeqCst), 2);
     }
 
     #[test]

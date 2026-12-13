@@ -207,5 +207,6 @@ mod tests {
     fn save_reports_a_path_it_cannot_write() {
         let dir = temp_dir("usage-unwritable");
         assert!(Usage::default().save(&dir).is_err());
+        assert!(Usage::default().save(Path::new("")).is_err());
     }
 }

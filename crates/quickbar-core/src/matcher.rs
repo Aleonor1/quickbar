@@ -10,6 +10,7 @@ fn normalize(text: &str) -> String {
 /// A typed query, folded once per keystroke.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Query {
+    text: String,
     folded: String,
     words: Vec<Vec<char>>,
     /// The folded characters without spaces, for initials and fuzzy matching.
@@ -20,6 +21,7 @@ impl Query {
     pub fn new(text: &str) -> Self {
         let folded = normalize(text);
         Query {
+            text: text.trim().to_string(),
             words: folded.split(' ').map(|w| w.chars().collect()).collect(),
             compact: folded.chars().filter(|c| *c != ' ').collect(),
             folded,
@@ -34,6 +36,11 @@ impl Query {
 
     pub fn is_empty(&self) -> bool {
         self.folded.is_empty()
+    }
+
+    /// What the user typed, trimmed but not folded: for URLs and titles.
+    pub fn text(&self) -> &str {
+        &self.text
     }
 }
 
@@ -116,7 +123,9 @@ fn word_prefix(query: &Query, target: &Target) -> Option<(usize, usize)> {
     let mut words = target.word_starts.iter();
     let (mut start, mut end, mut matched) = (None, 0, 0);
     for word in &query.words {
-        let &at = words.find(|&&at| target.chars[at..].starts_with(word))?;
+        // A word with punctuation ("e-mail") spans word starts: the next
+        // query word starts after it.
+        let &at = words.find(|&&at| at >= end && target.chars[at..].starts_with(word))?;
         start.get_or_insert(at);
         end = at + word.len();
         matched += word.len();
@@ -223,6 +232,30 @@ mod tests {
             Some(Tier::Exact)
         );
         assert_eq!(Target::new("Ab  Cd").folded(), "ab cd");
+    }
+
+    #[test]
+    fn keeps_the_typed_text_trimmed() {
+        let query = Query::new("  Ce mai  faci & Școală ");
+        assert_eq!(query.text(), "Ce mai  faci & Școală");
+        assert_eq!(query.folded(), "ce mai faci & scoala");
+    }
+
+    #[test]
+    fn the_stronger_tier_wins_when_a_query_reaches_two() {
+        // "ab" is a substring of "xab" and the initials of "Aa Bb".
+        assert_eq!(tier("ab", "Xab Aa Bb"), Some(Tier::Initials));
+    }
+
+    #[test]
+    fn a_query_word_with_punctuation_never_overlaps_the_next() {
+        assert_eq!(
+            tier("e-mail mail", "Send e-mail mail"),
+            Some(Tier::WordPrefix)
+        );
+        assert!(
+            points("e-mail mail", "Send e-mail mail") > points("e-mail mail", "Send e-mail x mail")
+        );
     }
 
     #[test]

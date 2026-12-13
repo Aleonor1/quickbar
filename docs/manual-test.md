@@ -24,6 +24,19 @@ Settings and usage live in `%APPDATA%\dev.quickbar.app\` (`settings.json`, `usag
 | 14 | Set `"hotkey": "Ctrl+Nope"`, reload settings, then press Alt+Space. | The footer says the hotkey was not registered and that Alt+Space still opens quickbar; Alt+Space still works. Set it back to `Alt+Space` and reload. |
 | 15 | Quit quickbar, set `"hotkey": "Ctrl+Nope"`, start quickbar, press Alt+Space. | The bar appears: an invalid hotkey at startup falls back to Alt+Space, and the log has the warning. Set it back to `Alt+Space`. |
 
+## QB-2 Apps provider
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Start quickbar, show the bar at once, and type the name of a classic desktop app from the Start menu (for example `notepad`). | The app is listed with the subtitle "Application", within a second of starting quickbar. |
+| 2 | Press Enter on it. | The app starts and the bar hides. |
+| 3 | Type the name of a Store app (for example `calculator`) a few seconds after startup, and press Enter. | "Calculator" is listed and starts through `explorer.exe`; no console window flashes. |
+| 4 | Type `uninstall`. | No Start menu uninstaller shortcut is listed. |
+| 5 | With a classic app selected, press Shift+Enter. | Explorer opens with the shortcut file selected. A Store app has no alternate action: Shift+Enter starts it. |
+| 6 | Type `chr`, run "Google Chrome" (or any app that is not first), reopen the bar, and type `chr` again. | The app you ran is now first. |
+| 7 | Install a new classic app or Store app, wait up to 10 minutes without restarting quickbar, and type its name. | It is listed, and a list already on screen refreshes by itself. |
+| 8 | Disable PowerShell (for example rename `powershell.exe` in a test VM) and restart quickbar. | Classic apps still list; Store-only apps do not; the log has a "Get-StartApps" warning and nothing crashes. |
+
 ## QB-5 File index
 
 Files and folders under Desktop, Documents, and Downloads (or `fileRoots`). The index lives in memory and is rebuilt at every start.

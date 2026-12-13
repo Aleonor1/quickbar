@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use quickbar_core::apps::AppsProvider;
 use quickbar_core::calc::CalcProvider;
 use quickbar_core::commands::CommandsProvider;
 use quickbar_core::engine::Engine;
@@ -11,11 +12,17 @@ use quickbar_core::settings::Settings;
 use tauri::AppHandle;
 
 use crate::files_watch;
+use crate::platform;
 
 pub fn register(engine: &mut Engine, settings: &Settings, app: &AppHandle) {
     // Not every provider needs these; taking them keeps this signature stable.
     let _ = (settings, app);
     engine.add_provider(Box::new(CommandsProvider::new()));
+
+    // Apps: the index fills in the background; the shell keeps a handle to it.
+    let apps = Arc::new(AppsProvider::new());
+    engine.add_provider(Box::new(apps.clone()));
+    platform::apps::start(apps, app.clone());
 
     // Files: the shell keeps a handle for the background indexer.
     let files = Arc::new(FileProvider::new(

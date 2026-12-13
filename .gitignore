@@ -1,0 +1,10 @@
+/target
+/node_modules
+/dist
+/coverage
+/test-results
+/playwright-report
+/src-tauri/gen/schemas
+/.claude/skills-pack/.run-notes
+/.claude/skills-pack/.locks
+*.log

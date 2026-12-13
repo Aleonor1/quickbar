@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/skills-pack/orchestrate-delivery/scripts/session_hook.py\" print 2>/dev/null || python \"$CLAUDE_PROJECT_DIR/.claude/skills-pack/orchestrate-delivery/scripts/session_hook.py\" print"
+          }
+        ]
+      }
+    ]
+  }
+}

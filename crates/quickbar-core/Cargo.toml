@@ -1,0 +1,9 @@
+[package]
+name = "quickbar-core"
+description = "Platform-independent search engine for quickbar: matching, ranking, providers."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]

@@ -1,7 +1,7 @@
 ---
 id: QB-5
 title: File index
-status: Ready
+status: In Progress
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-1]

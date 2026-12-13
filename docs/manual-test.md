@@ -23,6 +23,7 @@ Settings and usage live in `%APPDATA%\dev.quickbar.app\` (`settings.json`, `usag
 | 13 | Show the bar and press Alt+F4. | The bar hides and quickbar keeps running: Alt+Space shows it again. |
 | 14 | Set `"hotkey": "Ctrl+Nope"`, reload settings, then press Alt+Space. | The footer says the hotkey was not registered and that Alt+Space still opens quickbar; Alt+Space still works. Set it back to `Alt+Space` and reload. |
 | 15 | Quit quickbar, set `"hotkey": "Ctrl+Nope"`, start quickbar, press Alt+Space. | The bar appears: an invalid hotkey at startup falls back to Alt+Space, and the log has the warning. Set it back to `Alt+Space`. |
+| 16 | With a large Documents folder (tens of thousands of files) and a few recently used results, copy text in another app every second while pressing Alt+Space repeatedly to show and hide the bar. | The bar never lags: each show is instant and lists the recent items; typing a query in between shows results without freezing the bar. |
 
 ## QB-4 Web search and system commands
 

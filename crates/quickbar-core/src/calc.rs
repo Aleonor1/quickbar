@@ -377,7 +377,7 @@ mod tests {
     use crate::settings::Settings;
 
     fn eval(text: &str) -> f64 {
-        evaluate(text).unwrap_or_else(|e| panic!("{text:?} failed: {e:?}"))
+        evaluate(text).expect(text)
     }
 
     fn assert_close(text: &str, want: f64) {
@@ -548,13 +548,11 @@ mod tests {
             &deep_minus,
             &deep_pow,
         ];
-        for text in malformed {
-            assert!(
-                evaluate(text).is_err(),
-                "{:?} should be an error",
-                &text[..text.len().min(20)]
-            );
-        }
+        let accepted: Vec<&str> = malformed
+            .iter()
+            .filter_map(|text| evaluate(text).is_ok().then_some(*text))
+            .collect();
+        assert_eq!(accepted, Vec::<&str>::new());
     }
 
     /// Arbitrary text from the calculator alphabet only ever yields a value

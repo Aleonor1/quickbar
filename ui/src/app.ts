@@ -3,6 +3,8 @@ import type { Backend, Kind, ResultItem } from "./ipc";
 export const HINT = "Type to search apps, files, and commands";
 const NO_RESULTS = "No results";
 const KEYS = "Enter open · Shift+Enter alternate · Esc close";
+/** After a confirm question, Enter is ignored this long, so a double tap never confirms. */
+export const CONFIRM_PAUSE_MS = 600;
 
 // Pixel sizes, the same as in style.css.
 export const INPUT_HEIGHT = 56;
@@ -62,6 +64,10 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
   let selected = 0;
   let latest = 0;
   let running = false;
+  // Enter waits for the next show after a run that hid the window.
+  let hidden = false;
+  // Enter is ignored until this time (Date.now()) after a confirm question.
+  let pauseUntil = 0;
 
   const showMessage = (message: string | null) => {
     footer.textContent = message ?? KEYS;
@@ -133,8 +139,10 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
     try {
       const result = await backend.execute(item.id, alt);
       if (result.status === "done" && !result.keepOpen) {
+        hidden = true;
         await backend.hide();
       } else {
+        if (result.status === "confirm") pauseUntil = Date.now() + CONFIRM_PAUSE_MS;
         showMessage(result.message);
       }
     } catch (error) {
@@ -145,6 +153,10 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
   }
 
   function reset() {
+    // A show always starts at row 0, and the query is new.
+    shownQuery = null;
+    hidden = false;
+    pauseUntil = 0;
     input.value = "";
     showMessage(null);
     input.focus();
@@ -152,6 +164,7 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
   }
 
   input.addEventListener("input", () => {
+    pauseUntil = 0;
     showMessage(null);
     void search();
   });
@@ -162,8 +175,10 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
       if (count) select((selected + (event.key === "ArrowDown" ? 1 : count - 1)) % count);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      // A held Enter repeats keydown; only a fresh press runs.
-      if (!event.repeat) void run(selected, event.shiftKey || event.ctrlKey);
+      // A held Enter repeats keydown; only a fresh press runs. An early
+      // press after a confirm question is ignored, not counted.
+      if (event.repeat || hidden || Date.now() < pauseUntil) return;
+      void run(selected, event.shiftKey || event.ctrlKey);
     } else if (event.key === "Escape") {
       event.preventDefault();
       if (input.value) reset();

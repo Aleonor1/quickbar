@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FOOTER_HEIGHT, HINT, INPUT_HEIGHT, mountApp, PANEL_CHROME, ROW_HEIGHT } from "./app";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CONFIRM_PAUSE_MS, FOOTER_HEIGHT, HINT, INPUT_HEIGHT, mountApp, PANEL_CHROME, ROW_HEIGHT } from "./app";
 import type { Backend, BackendEvent, ExecuteResult, ResultItem } from "./ipc";
 
 function item(id: string, title = id, kind: ResultItem["kind"] = "app"): ResultItem {
@@ -7,6 +7,7 @@ function item(id: string, title = id, kind: ResultItem["kind"] = "app"): ResultI
 }
 
 const done: ExecuteResult = { status: "done", message: null, keepOpen: false };
+const confirm: ExecuteResult = { status: "confirm", message: "Press Enter again to restart", keepOpen: true };
 
 /** A backend whose searches resolve from `results`, or by hand when `manual` is set. */
 function fakeBackend(results: Record<string, ResultItem[]> = {}) {
@@ -55,6 +56,10 @@ async function mount(results: Record<string, ResultItem[]> = {}) {
 }
 
 const three = [item("a"), item("b"), item("c")];
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -151,6 +156,7 @@ describe("keyboard and mouse", () => {
 
   it("runs the primary action on Enter and the alternate on Shift or Ctrl+Enter", async () => {
     const ui = await mount({ x: three });
+    ui.backend.execute.mockResolvedValue({ ...done, keepOpen: true });
     await ui.type("x");
     await ui.press("ArrowDown");
     await ui.press("Enter");
@@ -162,6 +168,7 @@ describe("keyboard and mouse", () => {
   });
 
   it("runs once while an execute is pending, and ignores a held Enter", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     const ui = await mount({ x: three });
     await ui.type("x");
     let finish: (result: ExecuteResult) => void = () => {};
@@ -171,8 +178,9 @@ describe("keyboard and mouse", () => {
     ui.rows()[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await flush();
     expect(ui.backend.execute).toHaveBeenCalledTimes(1);
-    finish({ status: "confirm", message: "Press Enter again to restart", keepOpen: true });
+    finish(confirm);
     await flush();
+    vi.advanceTimersByTime(CONFIRM_PAUSE_MS);
     await ui.press("Enter", { repeat: true });
     expect(ui.backend.execute).toHaveBeenCalledTimes(1);
     await ui.press("Enter");
@@ -198,6 +206,33 @@ describe("keyboard and mouse", () => {
     await ui.press("ArrowDown");
     await ui.type("y");
     expect(ui.selected()).toBe(0);
+  });
+
+  it("ignores Enter after a run that hid the window, until it is shown again", async () => {
+    const ui = await mount({ x: three });
+    await ui.type("x");
+    await ui.press("Enter");
+    expect(ui.backend.hide).toHaveBeenCalledTimes(1);
+    await ui.press("Enter");
+    expect(ui.backend.execute).toHaveBeenCalledTimes(1);
+    ui.handlers.shown!();
+    await flush();
+    await ui.type("x");
+    await ui.press("Enter");
+    expect(ui.backend.execute).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts a fresh show at the first row even when the empty query is unchanged", async () => {
+    const ui = await mount({ "": three });
+    await ui.press("ArrowDown");
+    expect(ui.selected()).toBe(1);
+    await ui.press("Escape");
+    expect(ui.backend.hide).toHaveBeenCalledTimes(1);
+    ui.handlers.shown!();
+    await flush();
+    expect(ui.selected()).toBe(0);
+    await ui.press("Enter");
+    expect(ui.backend.execute).toHaveBeenLastCalledWith("a", false);
   });
 
   it("does nothing on Enter or arrows without results, and ignores other keys", async () => {
@@ -261,6 +296,38 @@ describe("execute results", () => {
     expect(ui.backend.hide).not.toHaveBeenCalled();
   });
 
+  it("ignores Enter for a moment after a confirm question, without extending the pause", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const ui = await mount({ x: three });
+    ui.backend.execute.mockResolvedValue(confirm);
+    await ui.type("x");
+    await ui.press("Enter");
+    vi.advanceTimersByTime(300);
+    await ui.press("Enter");
+    vi.advanceTimersByTime(CONFIRM_PAUSE_MS - 301);
+    await ui.press("Enter");
+    expect(ui.backend.execute).toHaveBeenCalledTimes(1);
+    expect(ui.footer()).toBe("Press Enter again to restart");
+    vi.advanceTimersByTime(1);
+    await ui.press("Enter");
+    expect(ui.backend.execute).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops the confirm pause when the query changes or the window is shown", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const ui = await mount({ x: three, "": three });
+    ui.backend.execute.mockResolvedValue(confirm);
+    await ui.type("x");
+    await ui.press("Enter");
+    await ui.type("x");
+    await ui.press("Enter");
+    expect(ui.backend.execute).toHaveBeenCalledTimes(2);
+    ui.handlers.shown!();
+    await flush();
+    await ui.press("Enter");
+    expect(ui.backend.execute).toHaveBeenCalledTimes(3);
+  });
+
   it("shows an error message in the footer", async () => {
     const ui = await mount({ x: three });
     await ui.type("x");
@@ -283,6 +350,9 @@ describe("execute results", () => {
     await ui.type("x");
     await ui.press("Enter");
     expect(ui.backend.hide).toHaveBeenCalledTimes(1);
+    ui.handlers.shown!();
+    await flush();
+    await ui.type("x");
     ui.backend.execute.mockResolvedValueOnce({ status: "done", message: "Settings reloaded", keepOpen: true });
     await ui.press("Enter");
     expect(ui.backend.hide).toHaveBeenCalledTimes(1);

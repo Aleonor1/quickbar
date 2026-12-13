@@ -151,6 +151,7 @@ Single user, no flag. The CI artifact is the release. Launch at login is on by d
 | 12 | Destructive commands | confirm by second Enter; no confirm | second Enter within 5 s | prevents an accidental restart from a typo | Decided |
 | 13 | Clipboard paste | copy back and let the user press Ctrl+V; simulate Ctrl+V into the previous window | copy back | no input injection, no focus juggling; paste-in-place is Later | Decided |
 | 14 | Name | quickbar | quickbar | short, neutral; easy to rename | Decided |
+| 15 | Confirm double tap | rely on the 5 s confirm window only; ignore Enter briefly after the question | the UI ignores Enter for 600 ms after a confirm question; an early press is ignored, not counted, and the message stays; a query change drops the pause; the engine's 5 s window is unchanged | a quick double tap on Restart must not confirm it (QB-1 UI test F3); input debounce is presentation timing, so it lives in `ui/src/app.ts` | Decided (coordinator, QB-1 review round 2) |
 
 ## Risks
 

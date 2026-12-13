@@ -91,6 +91,7 @@ test("showing the window clears, focuses, and lists recent items", async ({ page
 });
 
 test("no results, confirm, and error states show in the list and the footer", async ({ page }) => {
+  await page.clock.install();
   const search = await open(page);
   await search.fill("zzz");
   await expect(page.getByText("No results")).toBeVisible();
@@ -100,9 +101,13 @@ test("no results, confirm, and error states show in the list and the footer", as
   await expect(page.locator("footer")).toHaveText("Press Enter again to restart");
   expect(await calls(page, "hide")).toEqual([]);
   await expectNoSeriousA11yIssues(page);
+  // Past the pause that keeps a double tap from confirming.
+  await page.clock.fastForward(700);
   await search.press("Enter");
   await expect.poll(() => calls(page, "hide")).toHaveLength(1);
 
+  // The run hid the window; Enter works again once it is shown.
+  await page.evaluate(() => window.__quickbarDemo!.emit("shown"));
   await search.fill("broken");
   await search.press("Enter");
   await expect(page.locator("footer")).toHaveText("Could not open Broken shortcut");

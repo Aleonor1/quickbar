@@ -5,6 +5,8 @@ pub mod apps;
 
 use std::process::Command;
 
+pub mod shell;
+
 /// A command that opens no console window.
 #[cfg(windows)]
 pub fn command(program: &str) -> Command {

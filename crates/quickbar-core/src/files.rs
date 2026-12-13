@@ -441,10 +441,7 @@ impl Provider for FileProvider {
             .iter()
             .filter_map(|slot| {
                 let matched = score(query, &slot.target)?;
-                let recent = now.saturating_sub(slot.entry.modified) <= RECENT_SECS;
-                let bonus = if recent { RECENT_BONUS } else { 0 };
-                let len = slot.entry.path.as_os_str().len().min(PATH_ROOM as usize) as u32;
-                Some((matched, bonus + PATH_ROOM - len, &slot.entry))
+                Some((matched, order(&slot.entry, now), &slot.entry))
             })
             .collect();
         let best_first = |a: &(Match, u32, &FileEntry), b: &(Match, u32, &FileEntry)| {
@@ -466,8 +463,20 @@ impl Provider for FileProvider {
         let path = Path::new(id.strip_prefix("file:")?);
         let index = self.index.read().unwrap();
         let slot = index.slots.get(path)?;
-        Some(self.candidate(&slot.entry, BY_ID))
+        Some(Candidate {
+            order: order(&slot.entry, (self.clock)()),
+            ..self.candidate(&slot.entry, BY_ID)
+        })
     }
+}
+
+/// The provider's order of a file at `now`: modified in the last 7 days
+/// first, then the shorter path.
+fn order(entry: &FileEntry, now: u64) -> u32 {
+    let recent = now.saturating_sub(entry.modified) <= RECENT_SECS;
+    let bonus = if recent { RECENT_BONUS } else { 0 };
+    let len = entry.path.as_os_str().len().min(PATH_ROOM as usize) as u32;
+    bonus + PATH_ROOM - len
 }
 
 #[cfg(test)]

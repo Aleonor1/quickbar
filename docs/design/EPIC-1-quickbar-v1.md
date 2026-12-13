@@ -93,6 +93,8 @@ Ranking order in `Engine::search`: pinned first; then learned items (executed be
 
 Background work: indexers run on their own threads at startup and push updates into their provider (each provider holds its index behind an `RwLock`); after an update the shell emits `quickbar://index-updated` and the UI re-runs the current query. Showing the window never waits for an index.
 
+File index limits (accepted for v1): the file provider hands the engine its best 1000 matches per query, so a query with more than 1000 newer matches can still drop a file the user picked before. A root that does not exist at start (an unplugged drive, a folder created later) is never watched afterwards; restart quickbar after creating it. When the OS reports lost watcher events, the index is rebuilt in the background.
+
 ### UI (`ui/src`)
 
 One window, 720 px wide, transparent, no frame, always on top, not in the taskbar. A rounded panel: search input (56 px), result rows (48 px: icon glyph by kind, title with matched characters highlighted is Later, subtitle), a footer hint ("Enter open · Shift+Enter alternate · Esc close"). The window height follows the content through `resize_window`.

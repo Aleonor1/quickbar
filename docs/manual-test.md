@@ -59,6 +59,23 @@ Do the sleep and Recycle Bin steps on a PC where you can wake it and where the b
 | 7 | Install a new classic app or Store app, wait up to 10 minutes without restarting quickbar, and type its name. | It is listed, and a list already on screen refreshes by itself. |
 | 8 | Disable PowerShell (for example rename `powershell.exe` in a test VM) and restart quickbar. | Classic apps still list; Store-only apps do not; the log has a "Get-StartApps" warning and nothing crashes. |
 
+## QB-5 File index
+
+Files and folders under Desktop, Documents, and Downloads (or `fileRoots`). The index lives in memory and is rebuilt at every start.
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Start quickbar, wait a few seconds, then save a new file named `Raport Școală test.txt` on the Desktop. Within 2 seconds show the bar and type `raport scoala`. | The file is listed with kind File, and its subtitle shows the parent folder as `~\Desktop`. |
+| 2 | With the bar showing the result from step 1, press Enter. | The file opens in its default app and the bar hides. |
+| 3 | Search for the file again and press Shift+Enter. | File Explorer opens with the file selected, and the bar hides. |
+| 4 | Rename the file to `Plan final.txt` in Explorer. Within 2 seconds search `plan final`, then search `raport scoala`. | `Plan final.txt` is listed; the old name no longer is. |
+| 5 | Delete `Plan final.txt` (send it to the Recycle Bin) and search `plan final` within 2 seconds. | It is no longer listed. |
+| 6 | Create a folder `Alpha Folder` on the Desktop and search `alpha`. | It is listed with kind Folder; Enter opens it in Explorer. |
+| 7 | Mark a file on the Desktop hidden (Properties, Hidden) and search for its name. | It is not listed. A file inside a folder marked hidden is not listed either. |
+| 8 | Create `Desktop\node_modules\leftover.js` and a file nested 14 folders deep, then search `leftover` and the deep file's name. | Neither is listed. |
+| 9 | Copy 200 files into `Documents\Bulk` at once, then search for one of them. | It is listed within 2 seconds and the bar never freezes while the copy runs. |
+| 10 | Set `fileRoots` to a single folder in `settings.json` and restart quickbar. | Only entries under that folder are listed; Desktop files are not. Set `fileRoots` back to `[]`. |
+
 ## QB-7 Tray, launch at login, single instance, window effects
 
 | # | Step | Expected |

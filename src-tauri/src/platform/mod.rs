@@ -5,6 +5,7 @@ pub mod apps;
 
 use std::process::Command;
 
+pub mod files;
 pub mod power;
 pub mod shell;
 

@@ -7,11 +7,13 @@ use quickbar_core::apps::AppsProvider;
 use quickbar_core::calc::CalcProvider;
 use quickbar_core::commands::CommandsProvider;
 use quickbar_core::engine::Engine;
+use quickbar_core::files::FileProvider;
 use quickbar_core::settings::Settings;
 use quickbar_core::system::SystemProvider;
 use quickbar_core::web::WebProvider;
 use tauri::AppHandle;
 
+use crate::files_watch;
 use crate::platform;
 
 pub fn register(engine: &mut Engine, settings: &Settings, app: &AppHandle) {
@@ -30,6 +32,14 @@ pub fn register(engine: &mut Engine, settings: &Settings, app: &AppHandle) {
     let apps = Arc::new(AppsProvider::new());
     engine.add_provider(Box::new(apps.clone()));
     platform::apps::start(apps, app.clone());
+
+    // Files: the shell keeps a handle for the background indexer.
+    let files = Arc::new(FileProvider::new(
+        Box::new(files_watch::now),
+        dirs::home_dir(),
+    ));
+    engine.add_provider(Box::new(files.clone()));
+    files_watch::start(files, settings, app.clone());
 
     // QB-3 calculator
     engine.add_provider(Box::new(CalcProvider));

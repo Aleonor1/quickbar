@@ -1,0 +1,53 @@
+---
+id: QB-6
+title: Clipboard history
+status: Ready
+effort: MEDIUM
+epic: EPIC-1
+depends_on: [QB-1]
+shared_files: [src-tauri/src/providers.rs, src-tauri/src/lib.rs, src-tauri/src/executor.rs, src-tauri/Cargo.toml, crates/quickbar-core/src/lib.rs, ui/src/ipc.ts, docs/manual-test.md, CHANGELOG.md]
+track: full
+models: {implementer: standard, qa: standard, ui: small, review: large}
+---
+
+# QB-6 Clipboard history
+
+Design: `docs/design/EPIC-1-quickbar-v1.md` (J6, Decisions 5 and 13, Privacy).
+
+## Summary
+
+quickbar remembers the last texts the user copied, in memory only, and lists them when the query starts with "clip". Enter puts the chosen text back on the clipboard.
+
+## User Story
+
+As a user, I can get back something I copied a while ago without a separate clipboard tool, and my passwords never end up in that list.
+
+## Scope
+
+**In:**
+- Core module `clipboard`: `ClipboardHistory::new(capacity)`; `push(text, now) -> bool` (ignores empty or whitespace-only text and text over 100 KB; a text equal to one already stored moves to the top instead of duplicating; drops the oldest past capacity); `clear()`; `items()` newest first; `ClipboardProvider` holding the history behind a `Mutex`/`RwLock`.
+- Activation: the provider answers only when the folded query is `clip`, `clipboard`, or starts with `clip ` (then the rest filters the items with the matcher on the text). Without a filter it returns every item, newest first (the engine caps the count).
+- Candidate: id `clip:<stable hash of the text>`, title = the first line of the text trimmed to 80 characters (with "..." when cut), subtitle = "<n> characters · copied <relative time>" ("just now", "2 min ago", "1 h ago"), kind `Clipboard`, `Action::CopyText { text }`, `remember: false`. Also a "Clear clipboard history" candidate (`cmd:clear-clipboard`, `Action::Internal { ClearClipboardHistory }`) when the query matches "clear clipboard".
+- `relative_time(then, now) -> String` in the core.
+- Shell `platform/clipboard.rs`: a listener thread polling every 500 ms; on Windows it reads `GetClipboardSequenceNumber` and only on change opens the clipboard, skips content when the format `ExcludeClipboardContentFromMonitorProcessing` is present or `CanIncludeInClipboardHistory` holds a DWORD 0, then reads Unicode text and pushes it; on other systems it polls text through `arboard` and pushes changes. Size from `clipboardHistorySize`. A text that quickbar itself copied (`CopyText`) is not pushed again as new (it moves to the top, by the dedupe rule).
+- `executor.rs`: `Internal { ClearClipboardHistory }` clears the history.
+- Demo backend: sample clipboard items so the UI test can run J6.
+
+**Out:** images, files, rich text, persistence, pinning, paste into the previous window.
+
+## Acceptance Criteria
+
+1. `push` ignores "", "   ", and a 100 KB + 1 text; a duplicate moves to the top; capacity 3 keeps the newest 3.
+2. Query "clip" lists all items newest first; "clip inv" lists only items whose text matches "inv"; "clips" and "calendar" do not activate the provider.
+3. Title is the first line trimmed to 80 characters with "..." when cut; subtitle shows the length and `relative_time` ("just now" under 60 s, "5 min ago", "2 h ago", "3 d ago").
+4. Executing an item returns `CopyText` with the full original text; usage is not recorded.
+5. "clear clipboard" lists "Clear clipboard history"; executing it empties the history.
+6. Nothing from the history is ever written to a file or a log line (review checks every log call in the listener; a test asserts the provider's `Debug` output does not include item text).
+7. The exclusion-format check is a pure function `should_skip(formats: &[ClipboardFormatInfo]) -> bool` in the core, tested for: exclude format present -> skip; `CanIncludeInClipboardHistory` = 0 -> skip; = 1 -> keep; neither -> keep. The Windows adapter only collects the format info and calls it.
+8. UI (Playwright, demo backend): typing "clip" shows the sample items with the clipboard glyph and the length subtitle; Enter on one calls execute and hides.
+9. Windows target clippy clean; `docs/manual-test.md` gains: copy three texts, see them under "clip"; copy a password from a password manager, it does not appear.
+10. Gates and test quality gate green.
+
+## UI Notes
+
+Clipboard rows use the same row component; the title is monospace-free plain text, single line, ellipsis.

@@ -1,7 +1,7 @@
 ---
 id: QB-3
 title: Calculator
-status: Ready
+status: In Progress
 effort: SMALL
 epic: EPIC-1
 depends_on: [QB-1]

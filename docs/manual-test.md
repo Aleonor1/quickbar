@@ -43,3 +43,13 @@ Settings and usage live in `%APPDATA%\dev.quickbar.app\` (`settings.json`, `usag
 | 13 | Press Alt+Space on Windows 10 (1809 or later). | The bar shows the acrylic blur behind a translucent panel. |
 | 14 | Hold another program's use of Alt+Space (for example start a second tool that registers it), then start quickbar. | A balloon says "Alt+Space is in use by another app. Change it in settings."; the log has a warning; the tray menu still works and "Quit" exits. |
 | 15 | Choose "Quit" from the tray menu. | quickbar exits and no process is left; the tray icon disappears. |
+
+## QB-3 Calculator
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Show the bar and type `12*7+3`. | The first result is `= 87` with the subtitle "Calculator · Enter to copy", above any app match. |
+| 2 | Press Enter, then paste into Notepad with Ctrl+V. | The bar hides and Notepad receives `87`. |
+| 3 | Type `10,5*2`, press Enter, paste. | `21` is pasted. |
+| 4 | Type `1/0`, then `2+`, then `chrome`. | No calculator result appears for any of them. |
+| 5 | Type `calc`, run the Windows Calculator app, then show the bar with an empty query. | The calculator answer from step 1 is not listed as a recent item. |

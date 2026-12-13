@@ -194,8 +194,8 @@ mod tests {
         assert_eq!(as_url("github.com").as_deref(), Some("https://github.com"));
         assert_eq!(as_url("x.ro/a?b=1").as_deref(), Some("https://x.ro/a?b=1"));
         assert_eq!(
-            as_url("docs.rs/serde?x=1#top").as_deref(),
-            Some("https://docs.rs/serde?x=1#top")
+            as_url("crates.io/serde?x=1#top").as_deref(),
+            Some("https://crates.io/serde?x=1#top")
         );
         assert_eq!(
             as_url("example.com:8080/a").as_deref(),

@@ -61,14 +61,16 @@ fn internal(
         InternalCommand::OpenSettings => open(app, &state.settings_path.to_string_lossy()),
         InternalCommand::ReloadSettings => {
             let (settings, warning) = Settings::load(&state.settings_path);
-            window::register_hotkey(app, &settings.hotkey);
+            if let Some(warning) = &warning {
+                log::warn!("{warning}");
+            }
+            let hotkey = window::set_hotkey(app, &settings.hotkey);
             state.engine.set_settings(settings);
-            match warning {
-                Some(warning) => {
-                    log::warn!("{warning}");
-                    Err(warning)
-                }
-                None => Ok(Some("Settings reloaded".into())),
+            let problems: Vec<String> = warning.into_iter().chain(hotkey.err()).collect();
+            if problems.is_empty() {
+                Ok(Some("Settings reloaded".into()))
+            } else {
+                Err(problems.join(" "))
             }
         }
         // Clipboard history arrives with QB-6, which clears it here.

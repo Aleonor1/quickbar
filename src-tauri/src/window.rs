@@ -21,15 +21,32 @@ fn warn<T>(result: tauri::Result<T>, what: &str) {
     }
 }
 
-/// Replaces any registered hotkey with `hotkey` (e.g. "Alt+Space").
-pub fn register_hotkey(app: &AppHandle, hotkey: &str) {
+/// Makes `hotkey` (e.g. "Alt+Space") the shortcut that toggles the bar. It is
+/// registered before the current one is dropped, so a hotkey that cannot be
+/// registered (a typo, taken by another app) leaves the current one working.
+pub fn set_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let mut current = state.hotkey.lock().unwrap();
     let shortcuts = app.global_shortcut();
-    if let Err(e) = shortcuts.unregister_all() {
-        log::warn!("unregister hotkeys: {e}");
+    if *current == hotkey || shortcuts.is_registered(hotkey) {
+        *current = hotkey.to_string();
+        return Ok(());
     }
     if let Err(e) = shortcuts.register(hotkey) {
-        log::warn!("hotkey {hotkey} not registered: {e}");
+        let mut message = format!("Hotkey {hotkey} not registered: {e}.");
+        if !current.is_empty() {
+            message.push_str(&format!(" {current} still opens quickbar."));
+        }
+        log::warn!("{message}");
+        return Err(message);
     }
+    if !current.is_empty() {
+        if let Err(e) = shortcuts.unregister(current.as_str()) {
+            log::warn!("unregister hotkey {current}: {e}");
+        }
+    }
+    *current = hotkey.to_string();
+    Ok(())
 }
 
 pub fn on_hotkey(app: &AppHandle, _shortcut: &Shortcut, event: ShortcutEvent) {
@@ -100,14 +117,22 @@ pub fn resize(app: &AppHandle, height: f64) {
     }
 }
 
-/// Hides the window when it loses focus and `hideOnBlur` is set.
+/// Hides the window instead of closing it (Alt+F4), and when it loses focus
+/// with `hideOnBlur` set.
 pub fn on_event(window: &Window, event: &WindowEvent) {
-    if let WindowEvent::Focused(false) = event {
-        let hide_on_blur = window
-            .try_state::<AppState>()
-            .is_some_and(|state| state.engine.settings().hide_on_blur);
-        if hide_on_blur {
-            warn(window.hide(), "hide window on blur");
+    match event {
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            warn(window.hide(), "hide window on close");
         }
+        WindowEvent::Focused(false) => {
+            let hide_on_blur = window
+                .try_state::<AppState>()
+                .is_some_and(|state| state.engine.settings().hide_on_blur);
+            if hide_on_blur {
+                warn(window.hide(), "hide window on blur");
+            }
+        }
+        _ => {}
     }
 }

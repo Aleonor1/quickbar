@@ -8,6 +8,7 @@ pub mod apps;
 pub mod commands;
 pub mod engine;
 pub mod frecency;
+pub mod hotkey;
 pub mod item;
 pub mod matcher;
 pub mod os;

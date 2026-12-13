@@ -24,7 +24,9 @@ pub fn search(state: State<AppState>, query: String) -> Vec<ResultItem> {
     state.engine.search(&query)
 }
 
-#[tauri::command]
+/// Runs off the main thread: starting a process, the opener, and writing
+/// `usage.json` must not stall the window or the hotkey.
+#[tauri::command(async)]
 pub fn execute(app: AppHandle, state: State<AppState>, id: String, alt: bool) -> ExecuteResult {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)

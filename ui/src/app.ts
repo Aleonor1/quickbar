@@ -3,6 +3,8 @@ import type { Backend, Kind, ResultItem } from "./ipc";
 export const HINT = "Type to search apps, files, and commands";
 const NO_RESULTS = "No results";
 const KEYS = "Enter open · Shift+Enter alternate · Esc close";
+/** After a confirm question, Enter and clicks are ignored this long, so a double tap never confirms. */
+export const CONFIRM_PAUSE_MS = 600;
 
 // Pixel sizes, the same as in style.css.
 export const INPUT_HEIGHT = 56;
@@ -58,8 +60,14 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
   root.replaceChildren(panel);
 
   let results: ResultItem[] = [];
+  let shownQuery: string | null = null;
   let selected = 0;
   let latest = 0;
+  let running = false;
+  // Activations wait for the next show after a run that hid the window.
+  let hidden = false;
+  // Activations are ignored until this time (Date.now()) after a confirm question.
+  let pauseUntil = 0;
 
   const showMessage = (message: string | null) => {
     footer.textContent = message ?? KEYS;
@@ -92,26 +100,31 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
     return li;
   }
 
-  function render() {
+  /** Shows `results`, selecting `keepId` when it is still there, else row 0. */
+  function render(keepId?: string) {
     list.replaceChildren(...results.map(row));
     // An empty listbox is invalid ARIA, so it is hidden while empty.
     list.hidden = results.length === 0;
     input.setAttribute("aria-expanded", String(results.length > 0));
     empty.hidden = results.length > 0;
     empty.textContent = results.length ? "" : input.value.trim() ? NO_RESULTS : HINT;
-    select(0);
+    select(Math.max(keepId === undefined ? -1 : results.findIndex((r) => r.id === keepId), 0));
     const rows = results.length ? Math.min(results.length, MAX_ROWS) : 1;
     void backend.resize(PANEL_CHROME + INPUT_HEIGHT + rows * ROW_HEIGHT + FOOTER_HEIGHT);
   }
 
   async function search() {
     const request = ++latest;
+    const query = input.value;
     try {
-      const found = await backend.search(input.value);
+      const found = await backend.search(query);
       // A slow older response never overwrites a newer one.
       if (request !== latest) return;
+      // A re-run of the same query (an index update) keeps the selection.
+      const keepId = query === shownQuery ? results[selected]?.id : undefined;
+      shownQuery = query;
       results = found;
-      render();
+      render(keepId);
     } catch (error) {
       fail(error);
     }
@@ -119,20 +132,33 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
 
   async function run(index: number, alt: boolean) {
     const item = results[index];
-    if (!item) return;
+    // Every activation (Enter or click) comes through here. It is ignored, not
+    // counted, while a run is in flight (it would confirm a confirm item before
+    // its question is shown), after a run that hid the window until the next
+    // show, and just after a confirm question, so a double tap never confirms.
+    if (!item || running || hidden || Date.now() < pauseUntil) return;
+    running = true;
     try {
       const result = await backend.execute(item.id, alt);
       if (result.status === "done" && !result.keepOpen) {
+        hidden = true;
         await backend.hide();
       } else {
+        if (result.status === "confirm") pauseUntil = Date.now() + CONFIRM_PAUSE_MS;
         showMessage(result.message);
       }
     } catch (error) {
       fail(error);
+    } finally {
+      running = false;
     }
   }
 
   function reset() {
+    // A show always starts at row 0, and the query is new.
+    shownQuery = null;
+    hidden = false;
+    pauseUntil = 0;
     input.value = "";
     showMessage(null);
     input.focus();
@@ -140,6 +166,7 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
   }
 
   input.addEventListener("input", () => {
+    pauseUntil = 0;
     showMessage(null);
     void search();
   });
@@ -150,7 +177,8 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
       if (count) select((selected + (event.key === "ArrowDown" ? 1 : count - 1)) % count);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      void run(selected, event.shiftKey || event.ctrlKey);
+      // A held Enter repeats keydown; only a fresh press runs.
+      if (!event.repeat) void run(selected, event.shiftKey || event.ctrlKey);
     } else if (event.key === "Escape") {
       event.preventDefault();
       if (input.value) reset();

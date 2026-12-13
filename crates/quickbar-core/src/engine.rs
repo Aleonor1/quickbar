@@ -93,6 +93,10 @@ impl Engine {
         };
         let items = found.iter().map(|c| c.item.clone()).collect();
         let mut state = self.state.lock().unwrap();
+        if state.last_query != query.folded() {
+            // A confirm holds only while the same query is on screen.
+            state.pending = None;
+        }
         state.last_query = query.folded().to_string();
         state.last = found.into_iter().map(|c| (c.item.id.clone(), c)).collect();
         items
@@ -514,6 +518,57 @@ mod tests {
         assert_eq!(run(&engine, "sys:restart", 300), ask);
         assert!(matches!(run(&engine, "sys:lock", 301), Outcome::Run { .. }));
         assert_eq!(run(&engine, "sys:restart", 302), ask);
+    }
+
+    #[test]
+    fn a_new_query_drops_a_pending_confirm() {
+        let restart = Candidate {
+            confirm: Some("Press Enter again to restart".into()),
+            ..cand("sys:restart", Tier::Prefix, 1)
+        };
+        let engine = engine(8, vec![fixed("system", vec![restart])]);
+        let ask = Outcome::Confirm {
+            message: "Press Enter again to restart".into(),
+        };
+        engine.search("restart");
+        assert_eq!(run(&engine, "sys:restart", 100), ask);
+        // The index re-runs the same query: the confirm still holds.
+        engine.search("Restart ");
+        assert!(matches!(
+            run(&engine, "sys:restart", 101),
+            Outcome::Run { .. }
+        ));
+
+        assert_eq!(run(&engine, "sys:restart", 200), ask);
+        engine.search("restartx");
+        engine.search("restart");
+        assert_eq!(run(&engine, "sys:restart", 201), ask);
+    }
+
+    #[test]
+    fn each_confirm_candidate_asks_on_its_own() {
+        let confirm = |id: &str| Candidate {
+            confirm: Some(format!("Press Enter again: {id}")),
+            ..cand(id, Tier::Prefix, 1)
+        };
+        let engine = engine(
+            8,
+            vec![fixed(
+                "system",
+                vec![confirm("sys:restart"), confirm("sys:shutdown")],
+            )],
+        );
+        engine.search("s");
+        assert!(matches!(
+            run(&engine, "sys:restart", 100),
+            Outcome::Confirm { .. }
+        ));
+        assert_eq!(
+            run(&engine, "sys:shutdown", 101),
+            Outcome::Confirm {
+                message: "Press Enter again: sys:shutdown".into()
+            }
+        );
     }
 
     #[test]

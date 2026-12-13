@@ -39,6 +39,9 @@ struct State {
     last: HashMap<String, Candidate>,
     /// The candidate waiting for a confirming second execute, and since when.
     pending: Option<(String, u64)>,
+    /// How many searches started, and which of them `last` holds.
+    started: u64,
+    stored: u64,
 }
 
 /// Tie-break order between providers; any other provider comes after these.
@@ -54,6 +57,8 @@ impl Engine {
                 last_query: String::new(),
                 last: HashMap::new(),
                 pending: None,
+                started: 0,
+                stored: 0,
             }),
         }
     }
@@ -86,6 +91,11 @@ impl Engine {
     /// items ("recent").
     pub fn search(&self, text: &str) -> Vec<ResultItem> {
         let query = Query::new(text);
+        let seq = {
+            let mut state = self.state.lock().unwrap();
+            state.started += 1;
+            state.started
+        };
         let found = if query.is_empty() {
             self.recent()
         } else {
@@ -93,6 +103,12 @@ impl Engine {
         };
         let items = found.iter().map(|c| c.item.clone()).collect();
         let mut state = self.state.lock().unwrap();
+        // Searches overlap off the main thread: one that finishes after a
+        // newer one keeps out of what Enter runs (the UI drops it too).
+        if seq < state.stored {
+            return items;
+        }
+        state.stored = seq;
         if state.last_query != query.folded() {
             // A confirm holds only while the same query is on screen.
             state.pending = None;
@@ -219,7 +235,8 @@ mod tests {
     use crate::provider::tests::item;
     use crate::tests::temp_dir;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Arc;
+    use std::sync::{mpsc, Arc};
+    use std::thread;
 
     /// Returns its candidates for any non-empty query, with the match given.
     struct Fixed {
@@ -282,6 +299,27 @@ mod tests {
 
         fn lookup(&self, id: &str) -> Option<Candidate> {
             self.titles.lookup(id)
+        }
+    }
+
+    /// Finds `a:<query>`; a search for "slow" says it started, then waits
+    /// until the test lets it finish.
+    struct Gate {
+        started: Mutex<mpsc::Sender<()>>,
+        release: Mutex<mpsc::Receiver<()>>,
+    }
+
+    impl Provider for Gate {
+        fn id(&self) -> &'static str {
+            "apps"
+        }
+
+        fn search(&self, query: &Query, out: &mut Vec<Candidate>) {
+            if query.folded() == "slow" {
+                self.started.lock().unwrap().send(()).unwrap();
+                self.release.lock().unwrap().recv().unwrap();
+            }
+            out.push(cand(&format!("a:{}", query.folded()), Tier::Exact, 1));
         }
     }
 
@@ -600,6 +638,28 @@ mod tests {
         assert_eq!(run(&engine, "sys:restart", 300), ask);
         assert!(matches!(run(&engine, "sys:lock", 301), Outcome::Run { .. }));
         assert_eq!(run(&engine, "sys:restart", 302), ask);
+    }
+
+    #[test]
+    fn a_search_that_finishes_after_a_newer_one_keeps_out_of_the_latest_results() {
+        let (started, wait_started) = mpsc::channel();
+        let (release, wait_release) = mpsc::channel();
+        let gate = Gate {
+            started: Mutex::new(started),
+            release: Mutex::new(wait_release),
+        };
+        let engine = Arc::new(engine(8, vec![Box::new(gate)]));
+        let older = {
+            let engine = Arc::clone(&engine);
+            thread::spawn(move || engine.search("slow"))
+        };
+        wait_started.recv().unwrap();
+        assert_eq!(ids(&engine.search("fast")), ["a:fast"]);
+        release.send(()).unwrap();
+        assert_eq!(ids(&older.join().unwrap()), ["a:slow"]);
+        // Enter runs what the latest search listed, not the older one.
+        assert_eq!(run(&engine, "a:slow", 1), Outcome::Unknown);
+        assert!(matches!(run(&engine, "a:fast", 2), Outcome::Run { .. }));
     }
 
     #[test]

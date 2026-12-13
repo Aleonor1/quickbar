@@ -60,3 +60,4 @@ Clipboard rows use the same row component; the title is monospace-free plain tex
 - 2026-12-13 review-QB-6: review REVISE on a363893 (Major: filter matching over full 100 KB texts on the main thread, unkeyed FNV id of the text reaches the log on a failed copy; Minor: exclusion formats fail open if registration fails, demo lacks Clear clipboard history); 22 of 22 core mutants killed; Windows-only paths NOT VERIFIABLE here.
 - 2026-12-13 ui-QB-6: UI test round 1 on a363893 · BLOCK (F1 log of text-derived clip id; M1-M3). Verdict recorded on PR 5.
 - 2026-12-13 impl-QB-6: round 1 answered: keyed ids and a redacted execute log line, filters match a stored 1024-character prefix (no fuzzy tier), formats fail closed (unregistered, unreadable), demo "Clear clipboard history". Status stays In Review.
+- 2026-12-13 impl-QB-6: merged epic 9f9bffd (QB-2) into the branch; only CHANGELOG.md conflicted, both sides kept. Affected gates re-run green.

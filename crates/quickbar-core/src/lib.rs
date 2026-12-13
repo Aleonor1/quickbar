@@ -4,6 +4,7 @@
 //! unit tested and measured by coverage on any machine. The `src-tauri`
 //! crate only wires this core to the window, the hotkey, and the OS.
 
+pub mod apps;
 pub mod commands;
 pub mod engine;
 pub mod frecency;

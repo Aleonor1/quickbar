@@ -1053,4 +1053,22 @@ mod tests {
         assert_eq!(results[0].id, id);
         assert_eq!(search(&provider, "report").len(), 151);
     }
+
+    #[test]
+    fn slots_compare_by_path_alone() {
+        let slot = |path: &str, name: &str| Slot {
+            entry: FileEntry {
+                path: PathBuf::from(path),
+                name: name.into(),
+                is_dir: false,
+                modified: 0,
+            },
+            target: Target::new(name),
+        };
+        assert!(slot("/a/b", "one") == slot("/a/b", "two"));
+        assert_eq!(
+            slot("/a/b", "x").partial_cmp(&slot("/a/c", "x")),
+            Some(Ordering::Less)
+        );
+    }
 }

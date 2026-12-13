@@ -2,7 +2,7 @@
 //! watches the roots and applies the changes in batches. What is indexed and
 //! how it ranks is decided in `quickbar_core::files`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 use std::thread;
@@ -346,8 +346,14 @@ mod tests {
         root
     }
 
-    fn index_of(root: &PathBuf) -> FileIndex {
-        build_index(&[root.clone()], &[], 100, MAX_DEPTH, Arc::new(|_| false))
+    fn index_of(root: &Path) -> FileIndex {
+        build_index(
+            &[root.to_path_buf()],
+            &[],
+            100,
+            MAX_DEPTH,
+            Arc::new(|_| false),
+        )
     }
 
     fn found(provider: &FileProvider, name: &str) -> bool {

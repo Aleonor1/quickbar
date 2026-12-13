@@ -46,7 +46,10 @@ pub fn execute(app: AppHandle, state: State<AppState>, id: String, alt: bool) ->
                 ("done", message, !hide)
             }
             Err(message) => {
-                log::warn!("execute {id}: {message}");
+                log::warn!(
+                    "{}",
+                    quickbar_core::clipboard::execute_log_line(&id, &message)
+                );
                 ("error", Some(message), true)
             }
         },

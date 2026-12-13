@@ -56,3 +56,7 @@ Clipboard rows use the same row component; the title is monospace-free plain tex
 
 - impl-QB-6: In Progress. Standing approval from Aleonor1 covers routine writes. Branch story/QB-6-clipboard-history built on story/QB-1-foundation (head 708ed3c).
 - impl-QB-6: In Review with pull request #5 (head 315ef51 plus this status commit). Routine write under the standing approval from Aleonor1.
+- 2026-12-13 qa-QB-6: REVISE at a363893, F1 Major (failed-execute log line carries a hash of the clip text), F2 and F3 Minor in the Windows reader; Windows listener NOT VERIFIABLE here.
+- 2026-12-13 review-QB-6: review REVISE on a363893 (Major: filter matching over full 100 KB texts on the main thread, unkeyed FNV id of the text reaches the log on a failed copy; Minor: exclusion formats fail open if registration fails, demo lacks Clear clipboard history); 22 of 22 core mutants killed; Windows-only paths NOT VERIFIABLE here.
+- 2026-12-13 ui-QB-6: UI test round 1 on a363893 · BLOCK (F1 log of text-derived clip id; M1-M3). Verdict recorded on PR 5.
+- 2026-12-13 impl-QB-6: round 1 answered: keyed ids and a redacted execute log line, filters match a stored 1024-character prefix (no fuzzy tier), formats fail closed (unregistered, unreadable), demo "Clear clipboard history". Status stays In Review.

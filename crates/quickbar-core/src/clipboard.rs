@@ -2,8 +2,10 @@
 //! when the query starts with "clip". Nothing here is ever written to a file
 //! or a log line, and `Debug` never prints a text.
 
+use std::collections::hash_map::RandomState;
 use std::collections::VecDeque;
 use std::fmt;
+use std::hash::{BuildHasher, Hasher};
 use std::sync::Mutex;
 
 use crate::item::{Action, InternalCommand, Kind, ResultItem};
@@ -12,6 +14,10 @@ use crate::provider::{Candidate, Provider};
 
 /// The longest text the history keeps, in bytes.
 pub const MAX_TEXT_BYTES: usize = 100 * 1024;
+
+/// How many characters of a text a "clip <filter>" query matches against, so
+/// a keystroke never folds a 100 KB text.
+pub const MATCH_PREFIX_CHARS: usize = 1024;
 
 /// The longest title, in characters, "..." included.
 const TITLE_MAX_CHARS: usize = 80;
@@ -24,6 +30,9 @@ const NEWEST_SCORE: u32 = 1_000_000_000;
 pub struct ClipboardItem {
     pub text: String,
     pub copied_at: u64,
+    /// The folded prefix of the text that filters match against, built once
+    /// when the text is pushed.
+    target: Target,
 }
 
 /// The remembered texts, newest first, at most `capacity` of them.
@@ -48,9 +57,11 @@ impl ClipboardHistory {
             return false;
         }
         self.items.retain(|item| item.text != text);
+        let prefix: String = text.chars().take(MATCH_PREFIX_CHARS).collect();
         self.items.push_front(ClipboardItem {
             text: text.to_string(),
             copied_at: now,
+            target: Target::new(&prefix),
         });
         self.items.truncate(self.capacity);
         true
@@ -82,7 +93,8 @@ pub enum ClipboardFormatInfo {
     /// `ExcludeClipboardContentFromMonitorProcessing` is present.
     ExcludeFromMonitorProcessing,
     /// `CanIncludeInClipboardHistory` holds this DWORD.
-    CanIncludeInHistory(u32),
+    /// `None` when the format is present but its value could not be read.
+    CanIncludeInHistory(Option<u32>),
 }
 
 /// Whether the shell must not read this clipboard content (password managers
@@ -92,7 +104,7 @@ pub fn should_skip(formats: &[ClipboardFormatInfo]) -> bool {
         matches!(
             format,
             ClipboardFormatInfo::ExcludeFromMonitorProcessing
-                | ClipboardFormatInfo::CanIncludeInHistory(0)
+                | ClipboardFormatInfo::CanIncludeInHistory(None | Some(0))
         )
     })
 }
@@ -112,14 +124,28 @@ pub fn relative_time(then: u64, now: u64) -> String {
 pub struct ClipboardProvider {
     history: Mutex<ClipboardHistory>,
     clock: Box<dyn Fn() -> u64 + Send + Sync>,
+    /// Keys the result ids, so an id is no digest of a text that anyone
+    /// could test guesses against.
+    id_key: u64,
 }
 
 impl ClipboardProvider {
     /// `clock` returns the current unix time in seconds; the shell owns it.
     pub fn new(capacity: usize, clock: Box<dyn Fn() -> u64 + Send + Sync>) -> Self {
+        let id_key = RandomState::new().build_hasher().finish();
+        Self::with_key(capacity, clock, id_key)
+    }
+
+    /// Like `new`, with the key of the result ids given (for tests).
+    pub fn with_key(
+        capacity: usize,
+        clock: Box<dyn Fn() -> u64 + Send + Sync>,
+        id_key: u64,
+    ) -> Self {
         ClipboardProvider {
             history: Mutex::new(ClipboardHistory::new(capacity)),
             clock,
+            id_key,
         }
     }
 
@@ -152,11 +178,14 @@ fn history_filter(folded: &str) -> Option<&str> {
     }
 }
 
-/// A stable id for `text`: FNV-1a over its bytes.
-fn text_id(text: &str) -> String {
-    let hash = text.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-    });
+/// An id for `text`, stable while `key` is: FNV-1a over its bytes, seeded
+/// with `key`.
+fn text_id(key: u64, text: &str) -> String {
+    let hash = text
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64 ^ key, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
     format!("clip:{hash:016x}")
 }
 
@@ -170,9 +199,19 @@ fn title_of(text: &str) -> String {
     format!("{kept}...")
 }
 
-fn candidate(item: &ClipboardItem, now: u64, matched: Match) -> Candidate {
+/// The log line for a failed execute of result `id`. A clipboard id is
+/// derived from a copied text, so it never reaches a log.
+pub fn execute_log_line(id: &str, message: &str) -> String {
+    if id.starts_with("clip:") {
+        format!("execute clip:<redacted>: {message}")
+    } else {
+        format!("execute {id}: {message}")
+    }
+}
+
+fn candidate(item: &ClipboardItem, id_key: u64, now: u64, matched: Match) -> Candidate {
     let shown = ResultItem {
-        id: text_id(&item.text),
+        id: text_id(id_key, &item.text),
         title: title_of(&item.text),
         subtitle: format!(
             "{} characters \u{b7} copied {}",
@@ -220,14 +259,16 @@ impl Provider for ClipboardProvider {
             let tier = if filter.is_empty() {
                 Some(Tier::Exact)
             } else {
-                score(&filter, &Target::new(&item.text)).map(|m| m.tier)
+                score(&filter, &item.target)
+                    .map(|m| m.tier)
+                    .filter(|tier| *tier > Tier::Fuzzy)
             };
             if let Some(tier) = tier {
                 let matched = Match {
                     tier,
                     score: NEWEST_SCORE - age as u32,
                 };
-                out.push(candidate(item, now, matched));
+                out.push(candidate(item, self.id_key, now, matched));
             }
         }
     }
@@ -356,17 +397,19 @@ mod tests {
     fn should_skip_follows_the_two_exclusion_formats() {
         use ClipboardFormatInfo::*;
         assert!(should_skip(&[ExcludeFromMonitorProcessing]));
-        assert!(should_skip(&[CanIncludeInHistory(0)]));
-        assert!(!should_skip(&[CanIncludeInHistory(1)]));
-        assert!(!should_skip(&[CanIncludeInHistory(2)]));
+        assert!(should_skip(&[CanIncludeInHistory(Some(0))]));
+        assert!(!should_skip(&[CanIncludeInHistory(Some(1))]));
+        assert!(!should_skip(&[CanIncludeInHistory(Some(2))]));
+        // Present but unreadable: when unsure, skip.
+        assert!(should_skip(&[CanIncludeInHistory(None)]));
         assert!(!should_skip(&[]));
         assert!(should_skip(&[
-            CanIncludeInHistory(1),
+            CanIncludeInHistory(Some(1)),
             ExcludeFromMonitorProcessing
         ]));
         assert!(should_skip(&[
             ExcludeFromMonitorProcessing,
-            CanIncludeInHistory(0)
+            CanIncludeInHistory(Some(0))
         ]));
     }
 
@@ -497,23 +540,84 @@ mod tests {
         assert!(!c.pinned && !c.fallback && c.confirm.is_none());
     }
 
+    /// A provider with a given id key.
+    fn keyed(key: u64) -> ClipboardProvider {
+        ClipboardProvider::with_key(10, Box::new(|| NOW), key)
+    }
+
+    fn ids(p: &ClipboardProvider) -> Vec<String> {
+        search(p, "clip").into_iter().map(|c| c.item.id).collect()
+    }
+
     #[test]
-    fn the_id_is_stable_for_a_text_and_differs_between_texts() {
+    fn the_id_is_stable_within_a_provider_and_differs_between_texts() {
+        let one = keyed(7);
+        one.push("alpha");
+        one.push("beta");
+        let first = ids(&one);
+        assert_eq!(first, ids(&one), "stable between searches");
+        assert_ne!(first[0], first[1]);
+        assert_eq!(first[0].len(), "clip:".len() + 16);
+        // Pushing a text again moves it but keeps its id.
+        one.push("alpha");
+        assert_eq!(ids(&one), [first[1].clone(), first[0].clone()]);
+    }
+
+    // The id reaches no log line, and it is keyed anyway: the same text has
+    // another id in another run.
+    #[test]
+    fn the_id_depends_on_the_key_of_the_provider() {
+        let (one, two, same) = (keyed(1), keyed(2), keyed(1));
+        for p in [&one, &two, &same] {
+            p.push("alpha");
+        }
+        assert_ne!(ids(&one), ids(&two));
+        assert_eq!(ids(&one), ids(&same));
+    }
+
+    #[test]
+    fn new_providers_draw_their_own_key() {
         let (one, _) = provider(10);
         let (two, _) = provider(10);
         one.push("alpha");
-        one.push("beta");
         two.push("alpha");
-        let ids = |p: &ClipboardProvider| {
-            search(p, "clip")
-                .into_iter()
-                .map(|c| c.item.id)
-                .collect::<Vec<_>>()
-        };
-        let (a, b) = (ids(&one), ids(&two));
-        assert_eq!(a[1], b[0], "same text, same id");
-        assert_ne!(a[0], a[1]);
-        assert_eq!(b[0].len(), "clip:".len() + 16);
+        assert_ne!(ids(&one), ids(&two));
+    }
+
+    #[test]
+    fn the_failed_execute_log_line_never_carries_a_clip_id() {
+        let provider = keyed(3);
+        provider.push("hunter2");
+        let id = ids(&provider).remove(0);
+        let line = execute_log_line(&id, "Could not copy: denied");
+        assert_eq!(line, "execute clip:<redacted>: Could not copy: denied");
+        assert!(!line.contains(&id[5..]));
+        assert_eq!(
+            execute_log_line("app:chrome", "Could not open"),
+            "execute app:chrome: Could not open"
+        );
+    }
+
+    #[test]
+    fn only_the_first_1024_characters_of_a_text_are_matched() {
+        let provider = keyed(4);
+        let filler = "x".repeat(MATCH_PREFIX_CHARS - 11);
+        provider.push(&format!("{filler} insideword"));
+        provider.push(&format!("{filler}{}", " ".repeat(10) + "lateword"));
+        provider.push(&format!("{}lateword", "ș".repeat(MATCH_PREFIX_CHARS)));
+        assert_eq!(search(&provider, "clip insideword").len(), 1);
+        assert!(search(&provider, "clip lateword").is_empty());
+        // Cut on a character boundary: a multibyte prefix still matches.
+        assert_eq!(search(&provider, "clip sss").len(), 1);
+    }
+
+    #[test]
+    fn a_fuzzy_hit_does_not_list_an_item() {
+        let (provider, _) = provider(10);
+        provider.push("hello world");
+        // "hlo" is a subsequence of "hello world" but no word, prefix, or substring.
+        assert!(search(&provider, "clip hlo").is_empty());
+        assert_eq!(search(&provider, "clip wor").len(), 1);
     }
 
     #[test]

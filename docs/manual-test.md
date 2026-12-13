@@ -65,6 +65,7 @@ Settings and usage live in `%APPDATA%\dev.quickbar.app\` (`settings.json`, `usag
 | 2 | Type `clip be`. | Only "beta" is listed. Type `clips`: no clipboard item is listed. |
 | 3 | Select "alpha" under `clip` and press Enter. The bar hides. Paste into a text editor with Ctrl+V. | "alpha" is pasted. Show the bar and type `clip`: "alpha" is now at the top and listed once. |
 | 4 | In a password manager that supports clipboard exclusion (for example KeePass or Bitwarden), copy a password. Show the bar and type `clip`. | The password does not appear. The earlier texts are unchanged. |
+| 4b | In a source that sets `CanIncludeInClipboardHistory` to 1 (for example Windows' own clipboard history copy of a text from Notepad, or a tool that sets the format), copy a text. | The text is listed: only a value of 0, or the exclude format, hides content. |
 | 5 | Copy a text with only spaces or line breaks. | Nothing new is listed under `clip`. |
 | 6 | Type `clear clipboard` and press Enter on "Clear clipboard history". Show the bar and type `clip`. | No item is listed. Copy a new text: it appears again. |
 | 7 | Set `"clipboardHistorySize": 3` in `settings.json` and restart quickbar. Copy five different texts, then show the bar and type `clip`. | Only the newest three texts are listed. Set it back to `50`. |

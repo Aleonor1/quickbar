@@ -80,6 +80,11 @@ export const DEMO_CLIPS: DemoEntry[] = [
   clip("clip:address", "Strada Școlii 12, Cluj-Napoca", "3 d ago"),
 ];
 
+/** The clear command: listed for "clear clipboard" queries only, so other queries keep their results. */
+export const DEMO_CLEAR: DemoEntry = entry("cmd:clear-clipboard", "command", "Clear clipboard history", "quickbar command");
+
+const ALL_ENTRIES = [...DEMO_ENTRIES, ...DEMO_CLIPS, DEMO_CLEAR];
+
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** What follows "clip" in a clipboard query ("" for "clip" and "clipboard"); null for any other query. */
@@ -109,6 +114,7 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
   const calls: DemoCall[] = [];
   const handlers: { event: BackendEvent; handler: () => void }[] = [];
   let recent: string[] = [];
+  let clips = [...DEMO_CLIPS];
   let pending: { id: string; at: number } | null = null;
   let lastQuery = "";
   window.__quickbarDemo = {
@@ -123,25 +129,27 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
       if (words.join(" ") !== lastQuery) pending = null;
       lastQuery = words.join(" ");
       if (!words.length) {
-        return recent.map((id) => DEMO_ENTRIES.find((e) => e.item.id === id)!.item);
+        return recent.map((id) => ALL_ENTRIES.find((e) => e.item.id === id)!.item);
       }
       const filter = clipFilter(words.join(" "));
       if (filter !== null) {
-        return DEMO_CLIPS.filter((e) => filter.split(" ").every((w) => fold(e.item.title).includes(w))).map((e) => e.item);
+        return clips.filter((e) => filter.split(" ").every((w) => fold(e.item.title).includes(w))).map((e) => e.item);
       }
-      return DEMO_ENTRIES.filter((e) => words.every((w) => fold(e.item.title).includes(w))).map((e) => e.item);
+      const found = DEMO_ENTRIES.filter((e) => words.every((w) => fold(e.item.title).includes(w))).map((e) => e.item);
+      return fold(DEMO_CLEAR.item.title).startsWith(words.join(" ")) ? [...found, DEMO_CLEAR.item] : found;
     },
     async execute(id, alt) {
       calls.push({ method: "execute", args: [id, alt] });
       const waiting = pending;
       pending = null;
-      const found = [...DEMO_ENTRIES, ...DEMO_CLIPS].find((e) => e.item.id === id);
+      const found = ALL_ENTRIES.find((e) => e.item.id === id);
       if (!found) return { status: "error", message: "That result is gone. Search again.", keepOpen: true };
       if (found.error) return { status: "error", message: found.error, keepOpen: true };
       if (found.confirm && !(waiting?.id === id && now() - waiting.at <= 5_000)) {
         pending = { id, at: now() };
         return { status: "confirm", message: found.confirm, keepOpen: true };
       }
+      if (found === DEMO_CLEAR) clips = [];
       // A copied text is not learned, as in the core.
       if (!DEMO_CLIPS.includes(found)) recent = [id, ...recent.filter((r) => r !== id)];
       return { status: "done", message: null, keepOpen: false };

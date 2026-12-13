@@ -5,7 +5,7 @@ const listen = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: (...args: unknown[]) => listen(...args) }));
 
-import { chooseBackend, createDemoBackend, DEMO_CLIPS, DEMO_ENTRIES, tauriBackend, type Kind } from "./ipc";
+import { chooseBackend, createDemoBackend, DEMO_CLEAR, DEMO_CLIPS, DEMO_ENTRIES, tauriBackend, type Kind } from "./ipc";
 
 const KINDS: Kind[] = ["app", "file", "folder", "calculator", "web", "system", "clipboard", "command"];
 
@@ -111,6 +111,23 @@ describe("demo backend", () => {
     const backend = createDemoBackend(now);
     expect(await backend.execute("clip:invoice", false)).toEqual({ status: "done", message: null, keepOpen: false });
     expect(await backend.search("")).toEqual([]);
+  });
+
+  it("lists Clear clipboard history for a clear clipboard query and empties this backend's samples", async () => {
+    const backend = createDemoBackend(now);
+    const other = createDemoBackend(now);
+    expect(DEMO_CLEAR.item.id).toBe("cmd:clear-clipboard");
+    for (const query of ["clear", "Clear Clipboard History", "clear clip"]) {
+      expect(await backend.search(query)).toEqual([DEMO_CLEAR.item]);
+    }
+    for (const query of ["o", "clipboard clear", "chrome"]) {
+      expect((await backend.search(query)).map((item) => item.id)).not.toContain("cmd:clear-clipboard");
+    }
+    expect((await backend.search("clip")).length).toBe(DEMO_CLIPS.length);
+    expect(await backend.execute("cmd:clear-clipboard", false)).toEqual({ status: "done", message: null, keepOpen: false });
+    expect(await backend.search("clip")).toEqual([]);
+    expect((await other.search("clip")).length).toBe(DEMO_CLIPS.length);
+    expect((await backend.search("")).map((item) => item.id)).toEqual(["cmd:clear-clipboard"]);
   });
 
   it("asks for confirmation and runs on a second execute within 5 seconds", async () => {

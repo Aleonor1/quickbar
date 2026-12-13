@@ -107,15 +107,18 @@ mod imp {
 
         /// Safety: the clipboard must be open on this thread.
         unsafe fn read_open_clipboard(&self) -> Option<String> {
+            // A format that did not register can never be seen: fail closed.
+            if self.exclude_format == 0 || self.can_include_format == 0 {
+                return None;
+            }
             let mut formats = Vec::new();
             if IsClipboardFormatAvailable(self.exclude_format) != 0 {
                 formats.push(ClipboardFormatInfo::ExcludeFromMonitorProcessing);
             }
             if IsClipboardFormatAvailable(self.can_include_format) != 0 {
-                // Present but unreadable counts as 0: when unsure, skip.
-                let value = read_global(self.can_include_format, 4)
-                    .and_then(|bytes| Some(u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?)))
-                    .unwrap_or(0);
+                // The DWORD is the first four bytes; the allocation may be larger.
+                let value = read_global(self.can_include_format, 256)
+                    .and_then(|bytes| Some(u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?)));
                 formats.push(ClipboardFormatInfo::CanIncludeInHistory(value));
             }
             if should_skip(&formats) {

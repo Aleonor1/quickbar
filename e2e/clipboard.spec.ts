@@ -43,3 +43,14 @@ test("Enter on a clipboard item executes it and hides the bar", async ({ page })
   await expect.poll(() => calls(page, "execute")).toEqual([["clip:ssh", false]]);
   await expect.poll(() => calls(page, "hide")).toHaveLength(1);
 });
+
+test("Clear clipboard history empties the sample items", async ({ page }) => {
+  const search = await open(page);
+  await search.fill("clear clipboard");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await search.press("Enter");
+  await expect.poll(() => calls(page, "execute")).toEqual([["cmd:clear-clipboard", false]]);
+  await page.evaluate(() => window.__quickbarDemo!.emit("shown"));
+  await search.fill("clip");
+  await expect(page.getByText("No results")).toBeVisible();
+});

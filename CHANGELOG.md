@@ -4,6 +4,7 @@ All notable changes to quickbar. Versions follow semver.
 
 ## [Unreleased]
 
+- QB-15 App icons: app results (classic programs and Microsoft Store apps) show the app's own icon instead of the generic glyph. Icons are read from Windows in the background and cached in `%LOCALAPPDATA%\dev.quickbar.app\icons\`, so typing and showing the bar stay as fast as before and icons are there at once after a restart; an app without a usable icon keeps the glyph.
 - QB-16 Releases: pushing a tag such as `v0.1.0`, or publishing a release in the GitHub web UI, builds quickbar on Windows and attaches to a GitHub Release (created if needed) `quickbar-setup.exe` and `quickbar-portable.exe`, so `https://github.com/Aleonor1/quickbar/releases/latest/download/quickbar-setup.exe` always downloads the newest installer without a login; a tag that does not match the version in `src-tauri/tauri.conf.json` publishes nothing. The README Install section now starts from that link.
 - QB-11 Faster empty bar: recent items are found by id instead of re-running every search, searches run off the window's thread, and clipboard copies or file changes no longer trigger a search while the bar is hidden, so Alt+Space stays instant with a large file index.
 - QB-10 Ranking fix: a file no longer outranks an app or command that matches what you typed better (before any use, `note` lists Notepad above a recently changed `notes.txt`, `zo` lists Zoom above `ZoomInstaller.exe`); recent changes and path length now order only files that match equally well.

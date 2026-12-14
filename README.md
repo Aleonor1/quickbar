@@ -32,6 +32,8 @@ Maintainers: a release is made by pushing a tag `v<version>` (it must equal the 
 
 Type `settings` to open `settings.json`, `reload` to re-read it, and `quit` to exit quickbar.
 
+App results show the app's own icon, read in the background and cached in `%LOCALAPPDATA%\dev.quickbar.app\icons\`; an app without a usable icon shows the generic app glyph.
+
 ## Tray and settings
 
 quickbar runs from the tray and only one copy runs at a time: starting it again shows the bar. Left-click the tray icon to open the bar; right-click for the menu.

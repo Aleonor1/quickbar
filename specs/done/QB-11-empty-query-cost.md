@@ -1,7 +1,7 @@
 ---
 id: QB-11
 title: The empty bar re-runs every provider per recent item on the main thread
-status: In Review
+status: Done
 type: bug
 severity: P1
 effort: MEDIUM
@@ -58,3 +58,6 @@ Observed: the empty query (every show, every Esc that clears the text, every `in
 
 - 2026-12-13 impl-QB-11: In Progress on branch `story/QB-11-empty-query-cost` (standing approval from Aleonor1 covers the routine writes).
 - 2026-12-13 impl-QB-11: In Review, local pull request #15 (`story/QB-11-empty-query-cost` into `epic/EPIC-1-quickbar-v1`), gates and test quality gate green on f5c8fe9 (standing approval from Aleonor1 covers this routine write).
+- 2026-12-14 qa-QB-11: REVISE on 0b8aac9 (F1: the clear clipboard command and a typed address left the recent list), PASS on d55eedf (regression test red on the epic, 96 searches to 0; release probe 0.05 ms at 10k and 100k files; the empty query lists the same 6 items as the epic; latest-search rule 10/10).
+- 2026-12-14 review-QB-11: REVISE on 0b8aac9 (F1 Major, F2 Minor positive control), PASS on d55eedf with no findings; N1 (typed address rebuilt from the folded query) recorded as a known limitation.
+- 2026-12-14 coordinator: merged into epic/EPIC-1-quickbar-v1 as cc7b5c3 (PR #15, qa and review PASS on d55eedf; coverage gate re-run PASS, diff lines 315/315). Done.

@@ -4,9 +4,9 @@
 > see CLAUDE.md, for the epic design see `docs/design/`. Regenerate with the `project-overview` skill after
 > significant changes.
 
-**Snapshot:** branch `epic/EPIC-1-quickbar-v1` · HEAD `e7c0e4f` · generated 2026-12-13
-**Scale (files directly in each folder):** `crates/quickbar-core/src` 18 `.rs` · `src-tauri/src` 8 `.rs` (+ `platform/`) · `src-tauri/src/platform` 6 `.rs` · `ui/src` 6 (`app.ts`, `ipc.ts`, `main.ts`, 2 `*.test.ts`, `style.css`) · `e2e` 7 specs · `scripts` 1 · `.github/workflows` 1
-**Related:** [README.md](README.md) · [CLAUDE.md](CLAUDE.md) · [docs/design/](docs/design/) (`EPIC-1-quickbar-v1.md`) · [docs/manual-test.md](docs/manual-test.md) · specs in `specs/done/` (QB-1 to QB-7)
+**Snapshot:** branch `epic/EPIC-1-quickbar-v1` · HEAD `b64eb2a` (version 0.2.0) · updated 2026-12-14
+**Scale (files directly in each folder):** `crates/quickbar-core/src` 19 `.rs` · `src-tauri/src` 8 `.rs` (+ `platform/`) · `src-tauri/src/platform` 7 `.rs` · `ui/src` 6 (`app.ts`, `ipc.ts`, `main.ts`, 2 `*.test.ts`, `style.css`) · `e2e` 11 specs · `scripts` 3 · `.github/workflows` 2
+**Related:** [README.md](README.md) · [CLAUDE.md](CLAUDE.md) · [docs/design/](docs/design/) (`EPIC-1-quickbar-v1.md`) · [docs/manual-test.md](docs/manual-test.md) · specs in `specs/done/` (QB-1 to QB-16)
 
 ## What the app is
 
@@ -14,8 +14,8 @@ quickbar is an instant, Spotlight-style launcher for Windows. The process stays 
 
 ## Tech stack
 
-- Core: Rust 2021 (rust-version 1.85), crate `quickbar-core`, deps `serde`, `serde_json`, `unicode-normalization` only.
-- Shell: Tauri 2 (`tray-icon`), plugins `single-instance`, `log`, `opener`, `clipboard-manager`, `autostart`, `global-shortcut`; `notify` (file watcher), `dirs`, `windows-sys` (Windows), `arboard` (non-Windows clipboard polling).
+- Core: Rust 2021 (rust-version 1.85), crate `quickbar-core`, deps `serde` (with `rc`), `serde_json`, `unicode-normalization`, `png`, `base64` only.
+- Shell: Tauri 2 (`tray-icon`), plugins `single-instance`, `log`, `opener`, `clipboard-manager`, `autostart`, `global-shortcut`; `notify` (file watcher), `dirs`, `windows-sys` and `windows` (Windows; `windows` for the shell icon API), `arboard` (non-Windows clipboard polling).
 - UI: plain TypeScript, no framework, Vite 8 dev server on port 1420, Vitest + jsdom for unit tests.
 - Tests: `cargo test`, Vitest, Playwright 1.63 (chromium, `@axe-core/playwright`).
 - Deployment: NSIS installer and portable `quickbar.exe` built by Windows CI (`npx tauri build`). The bundle target is `nsis` only.
@@ -34,6 +34,7 @@ quickbar is an instant, Spotlight-style launcher for Windows. The process stays 
 | End-to-end | `npx playwright test` (starts its own Vite on 1420, 720x480 viewport, runs against the demo backend) |
 | Coverage | `scripts/coverage.sh`: `cargo llvm-cov` on `quickbar-core` plus `vitest --coverage`, merged into `coverage/lcov.info`. Baseline in `.coverage-baseline.json` |
 | Windows build | CI job `windows-build` in `.github/workflows/ci.yml` (`windows-latest`: clippy, `cargo test --workspace`, `npx tauri build`, uploads artifact `quickbar-windows`). Locally on Windows: `npx tauri build` |
+| Release | Publish a release with tag `v<version>` in the GitHub web UI (or push the tag). `.github/workflows/release.yml` checks the tag against `src-tauri/tauri.conf.json` (`scripts/check-release-tag.mjs`), builds on Windows and attaches `quickbar-setup.exe` and `quickbar-portable.exe` |
 
 CI (`.github/workflows/ci.yml`, on push to `main` and `epic/**`, pull requests, manual) has two jobs: `linux-gates` (lint, types, unit, coverage, coverage gate at 95, Playwright) and `windows-build`. No environment variables are required; configuration comes from the settings file.
 
@@ -61,7 +62,7 @@ All registered in `src-tauri/src/providers.rs`. Result ids are prefixed per prov
 
 | Provider (`id`) | Matches | Data source | Windows-only parts |
 | --- | --- | --- | --- |
-| `apps` (`apps.rs`, `AppsProvider`) | App names; id `app:<folded name>`; Enter launches (shortcut file or `shell:AppsFolder`), alt action from the entry | In-memory index replaced atomically by a background thread: Start menu shortcuts (`.lnk`, `.url`, `.appref-ms`, uninstallers skipped) merged with `Get-StartApps` output (a shortcut wins on equal names); a failed refresh keeps the last good Store-app list | Indexer thread, PowerShell `Get-StartApps` (15 s timeout), Start menu roots from `ProgramData` and `APPDATA` (`platform/apps.rs`) |
+| `apps` (`apps.rs`, `AppsProvider`) | App names; id `app:<folded name>`; Enter launches (shortcut file or `shell:AppsFolder`), alt action from the entry; the row carries the app's icon from the `IconStore` (`icons.rs`) when one is stored | In-memory index replaced atomically by a background thread: Start menu shortcuts (`.lnk`, `.url`, `.appref-ms`, uninstallers skipped) merged with `Get-StartApps` output (a shortcut wins on equal names); a failed refresh keeps the last good Store-app list | Indexer thread, PowerShell `Get-StartApps` (15 s timeout), Start menu roots from `ProgramData` and `APPDATA` (`platform/apps.rs`) |
 | `commands` (`commands.rs`) | quickbar's own commands: `cmd:quit`, `cmd:settings`, `cmd:reload` | Static list | None |
 | `system` (`system.rs`) | Lock, Sleep, Restart, Shut down, Sign out, Empty Recycle Bin, plus keywords (reboot, logout, trash, ...). All but Lock and Sleep ask for a second Enter (`confirm`) | Static table | Command lines (`os.rs`), `SetSuspendState`, `SHEmptyRecycleBinW` (`platform/power.rs`) |
 | `files` (`files.rs`, `FileProvider`) | File and folder names under the roots; Enter opens, alt action reveals in Explorer. Within a tier, files modified in the last 7 days first, then shorter path; at most 1000 candidates per search | In-memory `FileIndex` built in the background (depth 12, `fileExcludes`, dot names, hidden entries and folder symlinks skipped, capped at `fileMaxEntries`), kept current by `notify` events applied in 500 ms batches, full rebuild when the watcher lost events (`files_watch.rs`) | Hidden attribute check (`platform/files.rs`); the watcher itself runs on every OS |
@@ -79,6 +80,7 @@ All registered in `src-tauri/src/providers.rs`. Result ids are prefixed per prov
 | `apps.rs` | Background app indexer: shortcuts at once, `Get-StartApps` next, refresh every 10 minutes; `run_with_timeout` helper | thread + PowerShell, emits `quickbar://index-updated` | does nothing |
 | `clipboard.rs` | Provider registration, `clear_history`, 500 ms listener thread, the reader module `imp` | Win32 `GetClipboardSequenceNumber`, `OpenClipboard`, `CF_UNICODETEXT`; fails closed if the two exclusion formats cannot be registered | `arboard` polling |
 | `files.rs` | `is_hidden(path)` | `FILE_ATTRIBUTE_HIDDEN` | always `false` |
+| `icons.rs` | Icon thread: loads the disk cache, then per apps publish asks the shell for missing icons (each pass) and refreshes stored ones once per start; hands bitmaps to the core (`IconWork`), which scales them to at most 64x64, encodes PNG and saves to `%LOCALAPPDATA%\dev.quickbar.app\icons\` | `IShellItemImageFactory::GetImage` (64x64, icon only) under a COM guard, `GetDIBits` | no icons (glyphs) |
 | `power.rs` | `sleep()`, `empty_recycle_bin()` | `SetSuspendState`, `SHEmptyRecycleBinW` (an already empty bin is not an error) | `Err("Not supported on this system")` |
 | `shell.rs` | `on_page_load` (sets `data-effects="on"` on `<html>` once a backdrop is active), `apply_window_effect` (Mica on Windows 11, acrylic on Windows 10, chosen by `core::shell::window_effect_for` from the build number read with `reg query`), `notify` (balloon through PowerShell) | as described | no-ops |
 
@@ -129,7 +131,7 @@ UI behavior in `ui/src/app.ts` (`mountApp`): combobox and listbox ARIA, latest r
 - **Usage file:** `usage.json` in the app data dir (frecency), written through a temporary file; a corrupt file gives an empty store plus a warning.
 - **Logging:** `tauri-plugin-log` at level Info through the `log` crate; failures in glue code are logged as warnings and never block the bar.
 - **Privacy:** clipboard text lives only in memory and never reaches disk or a log line. `Debug` of the history and provider prints counts, never a text; clipboard result ids are keyed hashes; execute failures are logged through `execute_log_line`; content that password managers mark as excluded is skipped (fails closed). Nothing leaves the machine except a web search the user runs. File names stay in the local in-memory index.
-- **Background work:** the apps indexer (refresh every 10 minutes), the file indexer and watcher, and the clipboard listener are threads started at launch. A keystroke never waits for them.
+- **Background work:** the apps indexer (refresh every 10 minutes), the icon thread, the file indexer and watcher, and the clipboard listener are threads started at launch. A keystroke never waits for them.
 - **Failure behavior:** a vanished result gives "That result is gone. Search again."; a failed process start, open or copy gives a footer message; unsupported system commands off Windows give "Not supported on this system".
 
 ## Conventions
@@ -145,14 +147,15 @@ UI behavior in `ui/src/app.ts` (`mountApp`): combobox and listbox ARIA, latest r
 
 | Path | Content |
 | --- | --- |
-| `crates/quickbar-core/src` | engine, providers, matcher, frecency, settings, hotkey logic, action to command mapping |
+| `crates/quickbar-core/src` | engine, providers, matcher, frecency, settings, hotkey logic, action to command mapping, icon store and PNG encoding (`icons.rs`) |
 | `src-tauri/src` | `lib.rs` (entry, `AppState`, plugins, command registration), `main.rs`, `commands.rs`, `executor.rs`, `providers.rs`, `files_watch.rs`, `tray.rs`, `window.rs` |
 | `src-tauri/src/platform` | Windows adapters |
 | `src-tauri/tauri.conf.json`, `src-tauri/capabilities/default.json` | window, CSP, bundle (nsis); capability `core:default` for window `main` |
 | `ui/index.html`, `ui/src` | UI: `main.ts` entry, `app.ts` launcher, `ipc.ts` backend and demo backend, `style.css` |
 | `e2e` | Playwright specs (launcher, clipboard, keys, QB-1 rounds, window effects, smoke) against the demo backend |
 | `scripts/coverage.sh` | merged coverage report |
-| `.github/workflows/ci.yml` | Linux gates and Windows build |
-| `specs/todo`, `specs/done` | per-story specs (QB-1 to QB-7 done) |
+| `scripts/check-release-tag.mjs` | release tag check against the app version (with its test) |
+| `.github/workflows/ci.yml`, `.github/workflows/release.yml` | Linux gates and Windows build; release build and upload for `v*` tags |
+| `specs/todo`, `specs/done` | per-story specs (QB-1 to QB-16 done) |
 | `docs/design`, `docs/manual-test.md` | epic design, manual test script for Windows |
 | `.claude/skills-pack` | installed skills pack and its binding `bindings/PROJECT.md` |

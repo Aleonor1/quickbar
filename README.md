@@ -10,6 +10,14 @@ An instant, Spotlight-style launcher for Windows. Press **Alt+Space**, type, pre
 
 Tested in a release build with up to 200,000 indexed files (the default `fileMaxEntries`), 400 apps, and 50 clipboard items of 100 KB on a 4-core PC: a keystroke takes about 1 ms with 10,000 files (11 ms for `clip`) and 17 to 38 ms with 200,000, and the empty bar lists your recent items in under 0.1 ms at any size. Searches run off the window's thread, so a slow one never delays Alt+Space. Lower `fileMaxEntries` in `settings.json` (it applies after a restart) if typing feels slow.
 
+## Install
+
+1. Download [quickbar-setup.exe](https://github.com/Aleonor1/quickbar/releases/latest/download/quickbar-setup.exe) (always the newest release, no login needed). All versions are on the [Releases page](https://github.com/Aleonor1/quickbar/releases); `quickbar-portable.exe` there is the same app as a single file, with no install.
+2. Run it. The installer needs no admin rights: it installs for your user only.
+3. The build is not code-signed yet, so Windows SmartScreen asks for confirmation the first time: choose "More info", then "Run anyway".
+
+To uninstall, open Windows Settings, Apps, find quickbar, and choose Uninstall.
+
 ## Use
 
 | Key | Does |
@@ -44,10 +52,6 @@ Reloading re-applies only some keys. The rest are read when quickbar starts, so 
 | `launchAtLogin` | After a restart when edited in the file; the tray menu checkbox applies it at once |
 
 The footer says "Settings reloaded" whenever there was no problem with the file or the hotkey, whichever keys you changed.
-
-## Install
-
-Download the latest `quickbar-windows` artifact from the CI run on `main`, then run the `*-setup.exe` installer (or the portable `quickbar.exe`). The build is not code-signed yet, so Windows SmartScreen asks for confirmation the first time: choose "More info", then "Run anyway".
 
 ## Develop
 

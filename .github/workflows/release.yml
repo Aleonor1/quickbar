@@ -1,0 +1,63 @@
+name: release
+
+# Runs only when a tag v* is pushed. Branch pushes and pull requests are
+# handled by ci.yml and never reach this workflow.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Publish release (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Tag matches the version in tauri.conf.json
+        shell: bash
+        run: node scripts/check-release-tag.mjs "$GITHUB_REF_NAME"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - name: Clippy (Windows code paths)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests (Windows)
+        run: cargo test --workspace
+      - name: Build installer and portable exe
+        run: npx tauri build
+      - name: Publish the release
+        shell: bash
+        run: |
+          mkdir release-assets
+          installers=(target/release/bundle/nsis/*-setup.exe)
+          if [ "${#installers[@]}" -ne 1 ] || [ ! -f "${installers[0]}" ]; then
+            echo "expected exactly one NSIS installer in target/release/bundle/nsis" >&2
+            exit 1
+          fi
+          cp "${installers[0]}" release-assets/quickbar-setup.exe
+          cp target/release/quickbar.exe release-assets/quickbar-portable.exe
+          cat > release-notes.md <<NOTES
+          quickbar ${GITHUB_REF_NAME} for Windows.
+
+          - quickbar-setup.exe: the installer. It needs no admin rights.
+          - quickbar-portable.exe: the same app as a single file, no install.
+
+          This build is not code-signed, so Windows SmartScreen asks for confirmation the first time: choose "More info", then "Run anyway".
+
+          Changes: https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/CHANGELOG.md
+          NOTES
+          gh release create "$GITHUB_REF_NAME" release-assets/quickbar-setup.exe release-assets/quickbar-portable.exe \
+            --verify-tag --title "$GITHUB_REF_NAME" --notes-file release-notes.md

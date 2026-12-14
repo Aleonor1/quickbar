@@ -391,6 +391,44 @@ describe("execute results", () => {
   });
 });
 
+describe("app icons", () => {
+  const icon = "data:image/png;base64,iVBORw0KGgo=";
+  const withIcon = (id: string, title: string, kind: ResultItem["kind"] = "app"): ResultItem => ({
+    ...item(id, title, kind),
+    icon,
+  });
+
+  it("shows a result's icon as a decorative image in the glyph's place", async () => {
+    const ui = await mount({ "": [withIcon("app:code", "Visual Studio Code")] });
+    const row = ui.rows()[0];
+    const image = row.querySelector("img")!;
+    expect(image.getAttribute("src")).toBe(icon);
+    expect(image.className).toBe("icon");
+    expect(image.getAttribute("alt")).toBe("");
+    expect(image.getAttribute("aria-hidden")).toBe("true");
+    expect(row.querySelector(".glyph")).toBeNull();
+    expect(row.firstElementChild).toBe(image);
+    expect(row.textContent).toBe("Visual Studio CodeVisual Studio Code subtitle");
+  });
+
+  it("keeps the glyph for a result without an icon", async () => {
+    const ui = await mount({ "": [withIcon("app:code", "Visual Studio Code"), item("app:broken", "Broken")] });
+    expect(ui.rows()[1].querySelector("img")).toBeNull();
+    expect(ui.rows()[1].querySelector(".glyph")!.textContent).toBe("A");
+    expect(ui.rows()[1].querySelector(".glyph")!.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("shows the glyph again when the icon fails to load", async () => {
+    const ui = await mount({ "": [withIcon("cmd:quit", "Quit quickbar", "command")] });
+    ui.rows()[0].querySelector("img")!.dispatchEvent(new Event("error"));
+    const row = ui.rows()[0];
+    expect(row.querySelector("img")).toBeNull();
+    expect(row.firstElementChild!.className).toBe("glyph");
+    expect(row.firstElementChild!.textContent).toBe(">");
+    expect(row.firstElementChild!.getAttribute("aria-hidden")).toBe("true");
+  });
+});
+
 describe("layout and accessibility", () => {
   it("requests a height that fits the input, the visible rows, and the footer", async () => {
     const many = Array.from({ length: 10 }, (_, i) => item(`r${i}`));

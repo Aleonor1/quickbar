@@ -71,6 +71,18 @@ describe("demo backend", () => {
     expect(DEMO_ENTRIES.some((entry) => entry.alt)).toBe(true);
   });
 
+  it("gives some sample apps an icon and leaves an app and every other kind without one", async () => {
+    const apps = DEMO_ENTRIES.filter((entry) => entry.item.kind === "app");
+    const withIcon = apps.filter((entry) => entry.item.icon !== null);
+    expect(withIcon.map((entry) => entry.item.id)).toEqual(["app:code", "app:chrome"]);
+    for (const entry of withIcon) expect(entry.item.icon).toMatch(/^data:image\/svg\+xml,%3Csvg%20/);
+    expect(apps.find((entry) => entry.item.id === "app:broken")!.item.icon).toBeNull();
+    const others = [...DEMO_ENTRIES, ...DEMO_CLIPS, DEMO_CLEAR].filter((entry) => entry.item.kind !== "app");
+    expect(others.every((entry) => entry.item.icon === null)).toBe(true);
+    const backend = createDemoBackend(now);
+    expect((await backend.search("visual"))[0]).toEqual(withIcon[0].item);
+  });
+
   it("finds sample items by every query word, ignoring case and diacritics", async () => {
     const backend = createDemoBackend(now);
     const titles = async (query: string) => (await backend.search(query)).map((item) => item.title);

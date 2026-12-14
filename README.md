@@ -18,6 +18,8 @@ Tested in a release build with up to 200,000 indexed files (the default `fileMax
 
 To uninstall, open Windows Settings, Apps, find quickbar, and choose Uninstall.
 
+Maintainers: a release is made by pushing a tag `v<version>` (it must equal the version in `src-tauri/tauri.conf.json`) or by publishing a release in the GitHub web UI (Releases, "Draft a new release", new tag, Publish). CI attaches the installer and the portable exe within about 15 minutes; a release made in the UI keeps its own title and notes.
+
 ## Use
 
 | Key | Does |

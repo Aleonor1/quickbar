@@ -19,7 +19,7 @@ Run these with every provider live, on a real Windows profile: Desktop, Document
 | J6 | Copy three different texts in other apps, show the bar, type `clip`, then `clip` plus a word from one of them. | The texts are listed newest first; the second query lists only the matching one. Enter puts the text back on the clipboard and Ctrl+V pastes it. |
 | J7 | Type `chr` (or another query with several matches), pick the same result that is not first, three times in a row. Show the bar and type the query again. | The picked result is now first for that query. Quit quickbar (`quit`), start it, and type the query again: it is still first. |
 | J8 | Show the bar and type `x`. Press Esc, then Esc again. Show it and click another window. Show it and press Alt+Space. | The first Esc clears the text; the second hides the bar. Clicking elsewhere hides it. Alt+Space while it is visible hides it. |
-| L1 | Copy text in another app about once a second for a minute while you press Alt+Space to show and hide the bar every few seconds. | Every show is at once, with no wait after a copy, and the box is empty and focused each time. |
+| L1 | With Documents holding many thousands of files and a few results used before, copy text in another app about once a second for a minute while you press Alt+Space to show and hide the bar every few seconds. | Every show is at once, with no wait after a copy, and the box is empty and focused each time with the recent items listed. |
 | L2 | With Documents holding many thousands of files, type a query one letter at a time (for example `report 12`). | Every keystroke updates the list at once, with no pause that you can see. |
 
 ## QB-1 Foundation

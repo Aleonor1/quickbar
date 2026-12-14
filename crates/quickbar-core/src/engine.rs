@@ -39,6 +39,9 @@ struct State {
     last: HashMap<String, Candidate>,
     /// The candidate waiting for a confirming second execute, and since when.
     pending: Option<(String, u64)>,
+    /// How many searches started, and which of them `last` holds.
+    started: u64,
+    stored: u64,
 }
 
 /// Tie-break order between providers; any other provider comes after these.
@@ -54,6 +57,8 @@ impl Engine {
                 last_query: String::new(),
                 last: HashMap::new(),
                 pending: None,
+                started: 0,
+                stored: 0,
             }),
         }
     }
@@ -86,6 +91,11 @@ impl Engine {
     /// items ("recent").
     pub fn search(&self, text: &str) -> Vec<ResultItem> {
         let query = Query::new(text);
+        let seq = {
+            let mut state = self.state.lock().unwrap();
+            state.started += 1;
+            state.started
+        };
         let found = if query.is_empty() {
             self.recent()
         } else {
@@ -93,6 +103,12 @@ impl Engine {
         };
         let items = found.iter().map(|c| c.item.clone()).collect();
         let mut state = self.state.lock().unwrap();
+        // Searches overlap off the main thread: one that finishes after a
+        // newer one keeps out of what Enter runs (the UI drops it too).
+        if seq < state.stored {
+            return items;
+        }
+        state.stored = seq;
         if state.last_query != query.folded() {
             // A confirm holds only while the same query is on screen.
             state.pending = None;
@@ -185,8 +201,9 @@ impl Engine {
             .collect()
     }
 
-    /// The most-used items, each found again through the query that picked
-    /// it most; items no provider returns any more are skipped.
+    /// The most-used items a typed query picked, each found again by its id
+    /// and that query without a search; ids no provider has any more are
+    /// skipped (and kept in usage: a Store app can come back).
     fn recent(&self) -> Vec<Candidate> {
         let (wanted, max) = {
             let state = self.state.lock().unwrap();
@@ -203,8 +220,7 @@ impl Engine {
             if recent.len() == max {
                 break;
             }
-            let found = self.collect(&Query::new(&query));
-            recent.extend(found.into_iter().map(|(_, c)| c).find(|c| c.item.id == id));
+            recent.extend(self.providers.iter().find_map(|p| p.lookup(&id, &query)));
         }
         recent
     }
@@ -213,11 +229,16 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clipboard::ClipboardProvider;
     use crate::commands::CommandsProvider;
     use crate::item::Kind;
     use crate::matcher::{score, Match, Target, Tier};
     use crate::provider::tests::item;
     use crate::tests::temp_dir;
+    use crate::web::WebProvider;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{mpsc, Arc};
+    use std::thread;
 
     /// Returns its candidates for any non-empty query, with the match given.
     struct Fixed {
@@ -237,7 +258,7 @@ mod tests {
         }
     }
 
-    /// Matches its titles with the real matcher.
+    /// Matches its titles with the real matcher, and finds its ids.
     struct Titles(Vec<Candidate>);
 
     impl Provider for Titles {
@@ -254,6 +275,52 @@ mod tests {
                     });
                 }
             }
+        }
+
+        fn lookup(&self, id: &str, _query: &str) -> Option<Candidate> {
+            self.0.iter().find(|c| c.item.id == id).cloned()
+        }
+    }
+
+    /// `Titles`, counting its searches.
+    struct Counted {
+        titles: Titles,
+        searches: Arc<AtomicUsize>,
+    }
+
+    impl Provider for Counted {
+        fn id(&self) -> &'static str {
+            self.titles.id()
+        }
+
+        fn search(&self, query: &Query, out: &mut Vec<Candidate>) {
+            self.searches.fetch_add(1, Ordering::SeqCst);
+            self.titles.search(query, out);
+        }
+
+        fn lookup(&self, id: &str, query: &str) -> Option<Candidate> {
+            self.titles.lookup(id, query)
+        }
+    }
+
+    /// Finds `a:<query>`; a search for "slow" says it started, then waits
+    /// until the test lets it finish.
+    struct Gate {
+        started: Mutex<mpsc::Sender<()>>,
+        release: Mutex<mpsc::Receiver<()>>,
+    }
+
+    impl Provider for Gate {
+        fn id(&self) -> &'static str {
+            "apps"
+        }
+
+        fn search(&self, query: &Query, out: &mut Vec<Candidate>) {
+            if query.folded() == "slow" {
+                self.started.lock().unwrap().send(()).unwrap();
+                self.release.lock().unwrap().recv().unwrap();
+            }
+            out.push(cand(&format!("a:{}", query.folded()), Tier::Exact, 1));
         }
     }
 
@@ -498,6 +565,92 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_query_finds_the_recent_items_without_searching_the_providers() {
+        let searches = Arc::new(AtomicUsize::new(0));
+        let counted = |prefix: &str, title: &str| -> Box<dyn Provider> {
+            let candidates = (0..4)
+                .map(|i| {
+                    let title = format!("{title} {i}");
+                    let item = item(&format!("{prefix}:{i}"), &title);
+                    Candidate::new(
+                        item,
+                        open(&title),
+                        Match {
+                            tier: Tier::Exact,
+                            score: 0,
+                        },
+                    )
+                })
+                .collect();
+            Box::new(Counted {
+                titles: Titles(candidates),
+                searches: Arc::clone(&searches),
+            })
+        };
+        let engine = engine(8, vec![counted("app", "App"), counted("file", "File")]);
+        // Eight items the providers know, the first used most, below forty
+        // used more that no provider returns any more.
+        let found = [
+            "file:0", "app:0", "file:1", "app:1", "file:2", "app:2", "file:3", "app:3",
+        ];
+        let mut usage = Usage::default();
+        for (rank, id) in found.iter().enumerate() {
+            let (kind, n) = id.split_once(':').unwrap();
+            for _ in rank..found.len() {
+                usage.record(id, &format!("{kind} {n}"), 100);
+            }
+        }
+        for gone in 0..40 {
+            for _ in 0..10 {
+                usage.record(&format!("file:gone{gone}"), &format!("gone {gone}"), 100);
+            }
+        }
+        engine.set_usage(usage);
+        assert_eq!(ids(&engine.search("")), found);
+        assert_eq!(searches.load(Ordering::SeqCst), 0);
+        // A typed query still searches each provider once.
+        assert_eq!(ids(&engine.search("app 0")), ["app:0"]);
+        assert_eq!(searches.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn an_empty_query_lists_a_run_clear_command_and_a_typed_address() {
+        let settings = Settings::default();
+        let mut engine = Engine::new(settings.clone());
+        engine.add_provider(Box::new(ClipboardProvider::new(50, Box::new(|| 1))));
+        let web = WebProvider::new(&settings.web_search_name, &settings.web_search_url);
+        engine.add_provider(Box::new(web));
+        for (query, id) in [
+            ("clear clipboard", "cmd:clear-clipboard"),
+            ("github.com", "web:open"),
+        ] {
+            engine.search(query);
+            assert!(matches!(run(&engine, id, 10), Outcome::Run { .. }));
+        }
+        let recent: Vec<(String, String)> = engine
+            .search("")
+            .into_iter()
+            .map(|item| (item.id, item.title))
+            .collect();
+        let expected = [
+            ("cmd:clear-clipboard", "Clear clipboard history"),
+            ("web:open", "Open https://github.com"),
+        ]
+        .map(|(id, title)| (id.to_string(), title.to_string()));
+        assert_eq!(recent, expected);
+        let github = Action::Open {
+            target: "https://github.com".into(),
+        };
+        assert_eq!(
+            run(&engine, "web:open", 20),
+            Outcome::Run {
+                action: github,
+                hide: true
+            }
+        );
+    }
+
+    #[test]
     fn a_confirm_candidate_asks_first_and_runs_on_a_second_execute_within_5_seconds() {
         let restart = Candidate {
             confirm: Some("Press Enter again to restart".into()),
@@ -535,6 +688,28 @@ mod tests {
         assert_eq!(run(&engine, "sys:restart", 300), ask);
         assert!(matches!(run(&engine, "sys:lock", 301), Outcome::Run { .. }));
         assert_eq!(run(&engine, "sys:restart", 302), ask);
+    }
+
+    #[test]
+    fn a_search_that_finishes_after_a_newer_one_keeps_out_of_the_latest_results() {
+        let (started, wait_started) = mpsc::channel();
+        let (release, wait_release) = mpsc::channel();
+        let gate = Gate {
+            started: Mutex::new(started),
+            release: Mutex::new(wait_release),
+        };
+        let engine = Arc::new(engine(8, vec![Box::new(gate)]));
+        let older = {
+            let engine = Arc::clone(&engine);
+            thread::spawn(move || engine.search("slow"))
+        };
+        wait_started.recv().unwrap();
+        assert_eq!(ids(&engine.search("fast")), ["a:fast"]);
+        release.send(()).unwrap();
+        assert_eq!(ids(&older.join().unwrap()), ["a:slow"]);
+        // Enter runs what the latest search listed, not the older one.
+        assert_eq!(run(&engine, "a:slow", 1), Outcome::Unknown);
+        assert!(matches!(run(&engine, "a:fast", 2), Outcome::Run { .. }));
     }
 
     #[test]

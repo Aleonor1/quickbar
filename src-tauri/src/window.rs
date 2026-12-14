@@ -14,6 +14,9 @@ use crate::AppState;
 
 /// Emitted on every show; the UI clears and focuses its input.
 pub const SHOWN_EVENT: &str = "quickbar://shown";
+/// Emitted on every hide; the UI stops searching on index updates until the
+/// next show.
+pub const HIDDEN_EVENT: &str = "quickbar://hidden";
 
 fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window("main")
@@ -112,6 +115,7 @@ fn place(window: &WebviewWindow) -> tauri::Result<()> {
 pub fn hide(app: &AppHandle) {
     if let Some(window) = main_window(app) {
         warn(window.hide(), "hide window");
+        warn(app.emit(HIDDEN_EVENT, ()), "emit hidden");
     }
 }
 
@@ -139,6 +143,7 @@ pub fn on_event(window: &Window, event: &WindowEvent) {
         WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
             warn(window.hide(), "hide window on close");
+            warn(window.emit(HIDDEN_EVENT, ()), "emit hidden");
         }
         WindowEvent::Focused(false) => {
             let hide_on_blur = window
@@ -146,6 +151,7 @@ pub fn on_event(window: &Window, event: &WindowEvent) {
                 .is_some_and(|state| state.engine.settings().hide_on_blur);
             if hide_on_blur {
                 warn(window.hide(), "hide window on blur");
+                warn(window.emit(HIDDEN_EVENT, ()), "emit hidden");
             }
         }
         _ => {}

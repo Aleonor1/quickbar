@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
 use crate::item::{Action, Kind, ResultItem};
-use crate::matcher::{score, Query, Target};
-use crate::provider::{Candidate, Provider};
+use crate::matcher::{score, Match, Query, Target};
+use crate::provider::{Candidate, Provider, BY_ID};
 use crate::text::fold;
 
 /// Where an entry came from.
@@ -241,6 +241,12 @@ impl Indexed {
             alt_action,
         }
     }
+
+    fn candidate(&self, matched: Match) -> Candidate {
+        let mut candidate = Candidate::new(self.item.clone(), self.action.clone(), matched);
+        candidate.alt_action = self.alt_action.clone();
+        candidate
+    }
 }
 
 impl Default for AppsProvider {
@@ -257,11 +263,16 @@ impl Provider for AppsProvider {
     fn search(&self, query: &Query, out: &mut Vec<Candidate>) {
         for app in self.index.read().unwrap().iter() {
             if let Some(matched) = score(query, &app.target) {
-                let mut candidate = Candidate::new(app.item.clone(), app.action.clone(), matched);
-                candidate.alt_action = app.alt_action.clone();
-                out.push(candidate);
+                out.push(app.candidate(matched));
             }
         }
+    }
+
+    /// A scan of the ids only: a few hundred apps, no matching.
+    fn lookup(&self, id: &str, _query: &str) -> Option<Candidate> {
+        let index = self.index.read().unwrap();
+        let app = index.iter().find(|app| app.item.id == id)?;
+        Some(app.candidate(BY_ID))
     }
 }
 
@@ -578,6 +589,30 @@ mod tests {
         assert_eq!(engine.execute("app:calculator", false, 1), run);
         // No alternate action: Shift+Enter runs the same launch.
         assert_eq!(engine.execute("app:calculator", true, 2), run);
+    }
+
+    #[test]
+    fn finds_an_app_by_its_id_as_a_search_does() {
+        let provider = AppsProvider::new();
+        provider.replace(vec![shortcut("Notepad"), store("Calculator", CALC_ID)]);
+        for (name, id) in [("Notepad", "app:notepad"), ("Calculator", "app:calculator")] {
+            let mut found = Vec::new();
+            provider.search(&Query::new(name), &mut found);
+            let expected = found.pop().map(|c| Candidate {
+                matched: BY_ID,
+                ..c
+            });
+            assert_eq!(expected.as_ref().map(|c| c.item.id.as_str()), Some(id));
+            assert_eq!(provider.lookup(id, &fold(name)), expected);
+        }
+        assert!(provider
+            .lookup("app:notepad", "note")
+            .unwrap()
+            .alt_action
+            .is_some());
+        assert_eq!(provider.lookup("app:paint", "paint"), None);
+        provider.replace(Vec::new());
+        assert_eq!(provider.lookup("app:notepad", "note"), None);
     }
 
     #[test]

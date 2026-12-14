@@ -4,6 +4,7 @@ All notable changes to quickbar. Versions follow semver.
 
 ## [Unreleased]
 
+- QB-11 Faster empty bar: recent items are found by id instead of re-running every search, searches run off the window's thread, and clipboard copies or file changes no longer trigger a search while the bar is hidden, so Alt+Space stays instant with a large file index.
 - QB-10 Ranking fix: a file no longer outranks an app or command that matches what you typed better (before any use, `note` lists Notepad above a recently changed `notes.txt`, `zo` lists Zoom above `ZoomInstaller.exe`); recent changes and path length now order only files that match equally well.
 - QB-12 A web search or address that fails to open no longer writes what you typed to the log; the log names the kind of result and the error.
 - QB-6 Clipboard history: type `clip` (or `clip <word>`) to list the last texts you copied, newest first; Enter copies one back; "Clear clipboard history" empties the list. Kept in memory only, never logged, and skipped for password managers.

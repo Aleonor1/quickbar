@@ -14,7 +14,7 @@ use std::time::UNIX_EPOCH;
 
 use crate::item::{Action, Kind, ResultItem};
 use crate::matcher::{score, Match, Query, Target};
-use crate::provider::{Candidate, Provider};
+use crate::provider::{Candidate, Provider, BY_ID};
 
 /// How many folder levels below a root are indexed.
 pub const MAX_DEPTH: usize = 12;
@@ -441,10 +441,7 @@ impl Provider for FileProvider {
             .iter()
             .filter_map(|slot| {
                 let matched = score(query, &slot.target)?;
-                let recent = now.saturating_sub(slot.entry.modified) <= RECENT_SECS;
-                let bonus = if recent { RECENT_BONUS } else { 0 };
-                let len = slot.entry.path.as_os_str().len().min(PATH_ROOM as usize) as u32;
-                Some((matched, bonus + PATH_ROOM - len, &slot.entry))
+                Some((matched, order(&slot.entry, now), &slot.entry))
             })
             .collect();
         let best_first = |a: &(Match, u32, &FileEntry), b: &(Match, u32, &FileEntry)| {
@@ -460,6 +457,26 @@ impl Provider for FileProvider {
             ..self.candidate(entry, matched)
         }));
     }
+
+    /// By path in the index, not a scan.
+    fn lookup(&self, id: &str, _query: &str) -> Option<Candidate> {
+        let path = Path::new(id.strip_prefix("file:")?);
+        let index = self.index.read().unwrap();
+        let slot = index.slots.get(path)?;
+        Some(Candidate {
+            order: order(&slot.entry, (self.clock)()),
+            ..self.candidate(&slot.entry, BY_ID)
+        })
+    }
+}
+
+/// The provider's order of a file at `now`: modified in the last 7 days
+/// first, then the shorter path.
+fn order(entry: &FileEntry, now: u64) -> u32 {
+    let recent = now.saturating_sub(entry.modified) <= RECENT_SECS;
+    let bonus = if recent { RECENT_BONUS } else { 0 };
+    let len = entry.path.as_os_str().len().min(PATH_ROOM as usize) as u32;
+    bonus + PATH_ROOM - len
 }
 
 #[cfg(test)]
@@ -743,6 +760,25 @@ mod tests {
             search(&elsewhere, "top")[0].item.subtitle,
             root.display().to_string()
         );
+    }
+
+    #[test]
+    fn finds_a_file_or_folder_by_its_id_as_a_search_does() {
+        let root = temp_dir("files-lookup");
+        touch(&root, "Docs/Roadmap.txt");
+        let provider = provider_with(build(&root, 100), Some(root.clone()));
+        for name in ["roadmap", "docs"] {
+            let found = search(&provider, name).remove(0);
+            let id = found.item.id.clone();
+            let expected = Candidate {
+                matched: BY_ID,
+                ..found
+            };
+            assert_eq!(provider.lookup(&id, name), Some(expected));
+        }
+        let gone = format!("file:{}", root.join("Gone.txt").to_string_lossy());
+        assert_eq!(provider.lookup(&gone, "gone"), None);
+        assert_eq!(provider.lookup("app:roadmap", "roadmap"), None);
     }
 
     #[test]

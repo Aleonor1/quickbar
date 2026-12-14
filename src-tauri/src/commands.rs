@@ -19,7 +19,9 @@ pub struct ExecuteResult {
     keep_open: bool,
 }
 
-#[tauri::command]
+/// Runs off the main thread: a search over a large file index must not stall
+/// the window or the hotkey. The UI and the engine both keep the latest one.
+#[tauri::command(async)]
 pub fn search(state: State<AppState>, query: String) -> Vec<ResultItem> {
     state.engine.search(&query)
 }

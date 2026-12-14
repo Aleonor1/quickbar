@@ -1,7 +1,7 @@
 ---
 id: QB-11
 title: The empty bar re-runs every provider per recent item on the main thread
-status: To Do
+status: In Review
 type: bug
 severity: P1
 effort: MEDIUM
@@ -53,3 +53,8 @@ Observed: the empty query (every show, every Esc that clears the text, every `in
 ## Hand-over
 
 (None)
+
+## Delivery log
+
+- 2026-12-13 impl-QB-11: In Progress on branch `story/QB-11-empty-query-cost` (standing approval from Aleonor1 covers the routine writes).
+- 2026-12-13 impl-QB-11: In Review, local pull request #15 (`story/QB-11-empty-query-cost` into `epic/EPIC-1-quickbar-v1`), gates and test quality gate green on f5c8fe9 (standing approval from Aleonor1 covers this routine write).

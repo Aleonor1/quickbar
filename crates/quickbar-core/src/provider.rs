@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::item::{Action, ResultItem};
-use crate::matcher::{Match, Query};
+use crate::matcher::{Match, Query, Tier};
 
 /// A source of results. `search` runs on every keystroke, in memory only.
 pub trait Provider: Send + Sync {
@@ -11,7 +11,22 @@ pub trait Provider: Send + Sync {
     fn id(&self) -> &'static str;
     /// Appends a candidate for every item that matches `query`.
     fn search(&self, query: &Query, out: &mut Vec<Candidate>);
+    /// The candidate `search` would give for `id`, matched as [`BY_ID`],
+    /// found without matching anything; `None` when this provider does not
+    /// have it. `query` is the folded query that picked `id` most, for a
+    /// candidate built from the query (a typed address). Every provider whose
+    /// candidates are remembered implements it, so the empty query lists the
+    /// recent items without searching.
+    fn lookup(&self, _id: &str, _query: &str) -> Option<Candidate> {
+        None
+    }
 }
+
+/// The match of a candidate found by its id: there is no query to score.
+pub const BY_ID: Match = Match {
+    tier: Tier::Exact,
+    score: 0,
+};
 
 /// A shared provider is a provider too, so a background indexer can keep a
 /// handle on the provider the engine owns.
@@ -22,6 +37,10 @@ impl<P: Provider + ?Sized> Provider for Arc<P> {
 
     fn search(&self, query: &Query, out: &mut Vec<Candidate>) {
         (**self).search(query, out)
+    }
+
+    fn lookup(&self, id: &str, query: &str) -> Option<Candidate> {
+        (**self).lookup(id, query)
     }
 }
 
@@ -69,8 +88,10 @@ impl Candidate {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::commands::CommandsProvider;
     use crate::item::Kind;
     use crate::matcher::{score, Target};
+    use crate::web::WebProvider;
 
     pub(crate) fn item(id: &str, title: &str) -> ResultItem {
         ResultItem {
@@ -129,5 +150,24 @@ pub(crate) mod tests {
         boxed.search(&Query::new("note"), &mut out);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].item.title, "Notepad");
+    }
+
+    #[test]
+    fn a_provider_finds_no_id_unless_it_looks_ids_up() {
+        assert_eq!(One.lookup("one:notepad", "note"), None);
+    }
+
+    #[test]
+    fn a_shared_provider_looks_up_like_the_provider_it_shares() {
+        let shared: Box<dyn Provider> = Box::new(Arc::new(CommandsProvider::new()));
+        let quit = shared.lookup("cmd:quit", "quit");
+        assert_eq!(quit, CommandsProvider::new().lookup("cmd:quit", "quit"));
+        assert_eq!(quit.unwrap().item.title, "Quit quickbar");
+        assert_eq!(shared.lookup("cmd:nope", "nope"), None);
+        // The query reaches the shared provider too.
+        let web = Arc::new(WebProvider::new("Web", "https://example.com/?q={query}"));
+        let web: Box<dyn Provider> = Box::new(web);
+        let address = web.lookup("web:open", "github.com").unwrap();
+        assert_eq!(address.item.title, "Open https://github.com");
     }
 }

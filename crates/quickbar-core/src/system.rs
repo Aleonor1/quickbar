@@ -2,8 +2,8 @@
 //! Recycle Bin.
 
 use crate::item::{Action, Kind, ResultItem, SystemCommand};
-use crate::matcher::{score, Query, Target};
-use crate::provider::{Candidate, Provider};
+use crate::matcher::{score, Match, Query, Target};
+use crate::provider::{Candidate, Provider, BY_ID};
 
 /// One command: id, title, extra search words, what it is, and the copy that
 /// asks first when it is destructive.
@@ -68,6 +68,15 @@ struct Entry {
     targets: Vec<Target>,
 }
 
+impl Entry {
+    fn candidate(&self, matched: Match) -> Candidate {
+        Candidate {
+            confirm: self.confirm.clone(),
+            ..Candidate::new(self.item.clone(), self.action.clone(), matched)
+        }
+    }
+}
+
 /// Lists the six system commands, each found by its title or any keyword.
 pub struct SystemProvider {
     entries: Vec<Entry>,
@@ -116,12 +125,14 @@ impl Provider for SystemProvider {
                 .filter_map(|target| score(query, target))
                 .max_by_key(|m| (m.tier, m.score));
             if let Some(matched) = best {
-                out.push(Candidate {
-                    confirm: entry.confirm.clone(),
-                    ..Candidate::new(entry.item.clone(), entry.action.clone(), matched)
-                });
+                out.push(entry.candidate(matched));
             }
         }
+    }
+
+    fn lookup(&self, id: &str, _query: &str) -> Option<Candidate> {
+        let entry = self.entries.iter().find(|e| e.item.id == id)?;
+        Some(entry.candidate(BY_ID))
     }
 }
 
@@ -170,6 +181,27 @@ mod tests {
                 assert_eq!(first_id(word), id, "{word}");
             }
         }
+    }
+
+    #[test]
+    fn finds_each_command_by_its_id_as_a_search_does() {
+        let provider = SystemProvider::new();
+        for (id, title, ..) in COMMANDS {
+            let searched = found(title).into_iter().find(|c| c.item.id == id);
+            let expected = searched.map(|c| Candidate {
+                matched: BY_ID,
+                ..c
+            });
+            assert!(expected.is_some(), "{id}");
+            assert_eq!(provider.lookup(id, title), expected, "{id}");
+        }
+        assert!(provider
+            .lookup("sys:restart", "restart")
+            .unwrap()
+            .confirm
+            .is_some());
+        assert_eq!(provider.lookup("sys:nope", "nope"), None);
+        assert_eq!(provider.lookup("cmd:quit", "quit"), None);
     }
 
     #[test]

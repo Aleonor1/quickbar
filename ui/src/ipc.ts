@@ -20,8 +20,8 @@ export interface ExecuteResult {
   keepOpen: boolean;
 }
 
-/** `shown`: the window was just shown. `index-updated`: a provider's index changed. */
-export type BackendEvent = "shown" | "index-updated";
+/** `shown`: the window was just shown. `hidden`: it was just hidden. `index-updated`: a provider's index changed. */
+export type BackendEvent = "shown" | "hidden" | "index-updated";
 
 export interface Backend {
   search(query: string): Promise<ResultItem[]>;

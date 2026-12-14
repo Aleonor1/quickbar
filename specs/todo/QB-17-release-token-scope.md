@@ -1,7 +1,7 @@
 ---
 id: QB-17
 title: The release job hands its write token only to the publish step
-status: To Do
+status: In Review
 effort: SMALL
 epic: EPIC-1
 depends_on: [QB-16]
@@ -32,3 +32,5 @@ In `.github/workflows/release.yml` the release job sets `GH_TOKEN` (a token with
 Pinning actions to commit SHAs, signing, any change to the build or test steps.
 
 ## Delivery log
+
+* 2026-12-14 impl-QB-17: pull request #19 opened against epic/EPIC-1-quickbar-v1 (head 6b9100b). Status moved to In Review (To Do through In Progress in one step; standing approval from Aleonor1 covers the routine write).

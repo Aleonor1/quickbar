@@ -1,7 +1,7 @@
 ---
 id: QB-16
 title: A tagged version publishes the installer on the Releases page
-status: To Do
+status: In Review
 effort: SMALL
 epic: EPIC-1
 depends_on: [QB-1]
@@ -45,3 +45,5 @@ As a user, I open the Releases page (or one link), download `quickbar-setup.exe`
 The coordinator pushes tag `v0.1.0` on the epic head after the epic is verified, and checks the Releases page and the latest-download link.
 
 ## Delivery log
+
+- impl-QB-16: pull request #16 opened against epic/EPIC-1-quickbar-v1 (head 195a0bf), status To Do to In Review. Routine write under the standing approval from Aleonor1 for QB-16.

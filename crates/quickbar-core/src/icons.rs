@@ -142,10 +142,11 @@ impl IconStore {
         let url = data_url(png);
         {
             let mut icons = self.icons.write().unwrap();
-            if icons.get(&key(source)) == Some(&url) {
+            let key = key(source);
+            if icons.get(&key) == Some(&url) {
                 return false;
             }
-            icons.insert(key(source), url);
+            icons.insert(key, url);
         }
         if let Some(dir) = &self.dir {
             let path = dir.join(file_name(source));

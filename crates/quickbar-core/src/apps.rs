@@ -677,8 +677,10 @@ mod tests {
     #[test]
     fn an_app_carries_its_stored_icon_in_search_and_lookup_alike() {
         let icons = Arc::new(IconStore::new(None));
-        icons.put("C:\\Menu\\Notepad.lnk", &sample_png(10));
-        icons.put(&format!("shell:AppsFolder\\{CALC_ID}"), &sample_png(20));
+        icons.put("C:\\Menu\\Notepad.lnk", &sample_png(10)).unwrap();
+        icons
+            .put(&format!("shell:AppsFolder\\{CALC_ID}"), &sample_png(20))
+            .unwrap();
         let provider = AppsProvider::with_icons(icons.clone());
         provider.replace(vec![
             shortcut("Notepad"),
@@ -725,7 +727,7 @@ mod tests {
             found.pop().unwrap().item.icon
         };
         assert_eq!(icon(), None);
-        icons.put("C:\\Menu\\Notepad.lnk", &sample_png(10));
+        icons.put("C:\\Menu\\Notepad.lnk", &sample_png(10)).unwrap();
         assert_eq!(icon(), icons.get("C:\\Menu\\Notepad.lnk"));
         assert!(icon().is_some());
     }
@@ -740,9 +742,9 @@ mod tests {
         let asked = Cell::new(0);
         let extract = |_: &str| {
             asked.set(asked.get() + 1);
-            Some(sample_png(1))
+            Ok(sample_png(1))
         };
-        IconWork::new().run(&icons, &apps.icon_sources(), extract, || {});
+        IconWork::new().run(&icons, &apps.icon_sources(), extract, || {}, |_| {});
         assert_eq!(asked.get(), 2);
         assert!(engine.search("note")[0].icon.is_some());
         engine.execute("app:notepad", false, 1);

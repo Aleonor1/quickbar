@@ -1,7 +1,7 @@
 ---
 id: QB-17
 title: The release job hands its write token only to the publish step
-status: In Review
+status: Done
 effort: SMALL
 epic: EPIC-1
 depends_on: [QB-16]
@@ -34,3 +34,5 @@ Pinning actions to commit SHAs, signing, any change to the build or test steps.
 ## Delivery log
 
 * 2026-12-14 impl-QB-17: pull request #19 opened against epic/EPIC-1-quickbar-v1 (head 6b9100b). Status moved to In Review (To Do through In Progress in one step; standing approval from Aleonor1 covers the routine write).
+* 2026-12-14 review-QB-17: PASS on c9c2c9e (fast track; actionlint clean on both workflows; gh calls need no git credentials; no other step needs the token).
+* 2026-12-14 coordinator: merged into epic/EPIC-1-quickbar-v1 as 932a3ac (PR #19, review PASS on c9c2c9e). Done. The first real run is the v0.2.0 release.

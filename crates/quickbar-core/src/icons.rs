@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Cursor;
 use std::path::PathBuf;
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 
 use base64::Engine as _;
 
@@ -50,20 +50,28 @@ fn unpremultiply(channel: u8, alpha: u8) -> u8 {
     ((channel * 255 + alpha / 2) / alpha).min(255) as u8
 }
 
-/// The cache file name of the icon of `source`: the 64-bit FNV-1a hash of its
-/// UTF-8 bytes in hex, the same on every run and platform.
-pub fn file_name(source: &str) -> String {
-    let hash = source
-        .bytes()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
-        });
-    format!("{hash:016x}.png")
+/// The 64-bit FNV-1a hash of the UTF-8 bytes of `source`: the same on every
+/// run and platform, and no allocation on the search path.
+fn key(source: &str) -> u64 {
+    source.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
 }
 
-fn data_url(png: &[u8]) -> String {
+/// The cache file name of the icon of `source`: its key in hex.
+pub fn file_name(source: &str) -> String {
+    format!("{:016x}.png", key(source))
+}
+
+/// The key a cache file name stands for; `None` for any other file.
+fn key_of_file(name: &str) -> Option<u64> {
+    let hex = name.strip_suffix(".png").filter(|hex| hex.len() == 16)?;
+    u64::from_str_radix(hex, 16).ok()
+}
+
+fn data_url(png: &[u8]) -> Arc<str> {
     let base64 = base64::engine::general_purpose::STANDARD.encode(png);
-    format!("data:image/png;base64,{base64}")
+    format!("data:image/png;base64,{base64}").into()
 }
 
 /// Whether `bytes` decode as a whole PNG; a file cut short does not.
@@ -81,8 +89,8 @@ fn is_png(bytes: &[u8]) -> bool {
 #[derive(Debug, Default)]
 pub struct IconStore {
     dir: Option<PathBuf>,
-    /// By cache file name, which is all a saved icon tells of its source.
-    icons: RwLock<HashMap<String, String>>,
+    /// By key, which is all a saved icon's file name tells of its source.
+    icons: RwLock<HashMap<u64, Arc<str>>>,
 }
 
 impl IconStore {
@@ -95,21 +103,20 @@ impl IconStore {
         }
     }
 
-    /// Reads the icons saved in the folder. A missing folder, or a file that
-    /// cannot be read or is not a whole PNG, is skipped: that app shows its
-    /// glyph until its icon is read again. Returns whether any icon loaded.
+    /// Reads the icons saved in the folder. A missing folder, a file that
+    /// cannot be read or is not a whole PNG, and a file not named as `put`
+    /// names them are skipped: that app shows its glyph until its icon is
+    /// read again. Returns whether any icon loaded.
     pub fn load(&self) -> bool {
         let Some(entries) = self.dir.as_ref().and_then(|dir| fs::read_dir(dir).ok()) else {
             return false;
         };
-        let loaded: Vec<(String, String)> = entries
+        let loaded: Vec<(u64, Arc<str>)> = entries
             .flatten()
             .filter_map(|entry| {
+                let key = key_of_file(entry.file_name().to_str()?)?;
                 let bytes = fs::read(entry.path()).ok().filter(|bytes| is_png(bytes))?;
-                Some((
-                    entry.file_name().to_string_lossy().into_owned(),
-                    data_url(&bytes),
-                ))
+                Some((key, data_url(&bytes)))
             })
             .collect();
         let any = !loaded.is_empty();
@@ -117,13 +124,14 @@ impl IconStore {
         any
     }
 
-    /// The icon of `source` as a `data:image/png;base64,` URL.
-    pub fn get(&self, source: &str) -> Option<String> {
-        self.icons.read().unwrap().get(&file_name(source)).cloned()
+    /// The icon of `source` as a `data:image/png;base64,` URL, shared: a
+    /// result that carries it copies no image.
+    pub fn get(&self, source: &str) -> Option<Arc<str>> {
+        self.icons.read().unwrap().get(&key(source)).cloned()
     }
 
     fn contains(&self, source: &str) -> bool {
-        self.icons.read().unwrap().contains_key(&file_name(source))
+        self.icons.read().unwrap().contains_key(&key(source))
     }
 
     /// Keeps `png` as the icon of `source` and saves it, unless it is the icon
@@ -131,17 +139,17 @@ impl IconStore {
     /// that fails keeps the icon for this run; the next start reads it from
     /// the shell again.
     pub fn put(&self, source: &str, png: &[u8]) -> bool {
-        let name = file_name(source);
         let url = data_url(png);
         {
             let mut icons = self.icons.write().unwrap();
-            if icons.get(&name) == Some(&url) {
+            if icons.get(&key(source)) == Some(&url) {
                 return false;
             }
-            icons.insert(name.clone(), url);
+            icons.insert(key(source), url);
         }
         if let Some(dir) = &self.dir {
-            let _ = fs::create_dir_all(dir).and_then(|()| fs::write(dir.join(name), png));
+            let path = dir.join(file_name(source));
+            let _ = fs::create_dir_all(dir).and_then(|()| fs::write(path, png));
         }
         true
     }
@@ -228,12 +236,10 @@ pub(crate) mod tests {
         png_from_bgra(1, 1, &[0, 0, red, 255]).unwrap()
     }
 
-    fn data_url(png: &[u8]) -> String {
+    fn data_url(png: &[u8]) -> Arc<str> {
         use base64::Engine;
-        format!(
-            "data:image/png;base64,{}",
-            base64::engine::general_purpose::STANDARD.encode(png)
-        )
+        let base64 = base64::engine::general_purpose::STANDARD.encode(png);
+        format!("data:image/png;base64,{base64}").into()
     }
 
     #[test]
@@ -365,6 +371,24 @@ pub(crate) mod tests {
         for source in ["text.lnk", "empty.lnk", "cut.lnk", "folder.lnk"] {
             assert_eq!(store.get(source), None, "{source}");
         }
+    }
+
+    #[test]
+    fn a_file_not_named_as_a_saved_icon_is_not_loaded() {
+        let dir = temp_dir("icons-stray");
+        for name in [
+            "notes.png",
+            "cbf29ce484222325.PNG",
+            "cbf29ce484222325.png.bak",
+            "xbf29ce484222325.png",
+            "0cbf29ce484222325.png",
+        ] {
+            fs::write(dir.join(name), sample_png(10)).unwrap();
+        }
+        let store = IconStore::new(Some(dir));
+        assert!(!store.load());
+        // "cbf29ce484222325" is the key of the empty source.
+        assert_eq!(store.get(""), None);
     }
 
     #[test]

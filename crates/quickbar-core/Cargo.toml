@@ -9,6 +9,6 @@ rust-version.workspace = true
 [dependencies]
 base64 = "0.23"
 png = "0.18"
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 unicode-normalization = "0.1"

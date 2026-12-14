@@ -22,7 +22,7 @@ pub const MAX_DEPTH: usize = 12;
 pub const RECENT_SECS: u64 = 7 * 24 * 60 * 60;
 /// The most candidates one search hands to the engine, which applies learned
 /// picks and frecency to them. A file the user picked before can still be
-/// dropped when more than this many matches rank before it in the provider's
+/// dropped when this many or more matches rank before it in the provider's
 /// order: a better match, or an equal match that is recent or has a shorter
 /// path (an accepted v1 trade-off).
 const MAX_CANDIDATES: usize = 1000;

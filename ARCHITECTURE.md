@@ -45,9 +45,9 @@ Three layers, enforced by the rules in CLAUDE.md:
 - **Shell** (`src-tauri/src`): thin Tauri glue. Registers providers, exposes commands, owns the window, hotkey, tray and the background indexer threads. `platform/` holds the `#[cfg(windows)]` code, each file with a non-Windows fallback so Linux builds and tests run.
 - **UI** (`ui/src`): renders what the backend returns and sends keys and selections back through one module, `ui/src/ipc.ts`.
 
-**Provider trait** (`provider.rs`): `id() -> &'static str` and `search(&Query, &mut Vec<Candidate>)`. `search` runs on every keystroke, in memory only. A `Candidate` carries the `ResultItem`, an `Action`, an optional `alt_action`, the `Match` (tier + score) and the flags `fallback` (ranked below everything), `pinned` (ranked above everything), `confirm` (message that requires a second Enter) and `remember` (false keeps it out of frecency). `Arc<P>` implements `Provider`, so a background indexer can keep a handle to a provider the engine owns.
+**Provider trait** (`provider.rs`): `id() -> &'static str`, `search(&Query, &mut Vec<Candidate>)` and `lookup(id, best_query) -> Option<Candidate>` (default `None`; apps, files, system, quickbar commands, the clear clipboard command and the typed web address implement it). `search` runs on every keystroke, in memory only. A `Candidate` carries the `ResultItem`, an `Action`, an optional `alt_action`, the `Match` (tier + the matcher's own score), an `order` that breaks ties inside one provider, and the flags `fallback` (ranked below everything), `pinned` (ranked above everything), `confirm` (message that requires a second Enter) and `remember` (false keeps it out of frecency). `Arc<P>` implements `Provider`, so a background indexer can keep a handle to a provider the engine owns.
 
-**Engine** (`engine.rs`): holds `Vec<Box<dyn Provider>>`, the `Settings`, the `Usage` store, the latest results by id and the pending confirm. `search(text)` collects every provider's candidates and sorts by: pinned, learned picks for this folded query, match tier, frecency weight, score, provider priority (`apps, commands, system, files, clipboard`, others after), title. It keeps `maxResults` ranked results and appends the fallbacks. An empty query returns the most-used items (recent). `execute(id, alt, now)` returns an `Outcome`: `Run { action, hide }`, `Confirm { message }` (a second execute of the same id within 5 s runs it) or `Unknown`. Reload settings keeps the bar open (`hide = false`).
+**Engine** (`engine.rs`): holds `Vec<Box<dyn Provider>>`, the `Settings`, the `Usage` store, the latest results by id and the pending confirm. `search(text)` collects every provider's candidates and sorts by: pinned, learned picks for this folded query, match tier, frecency weight, score, provider priority (`apps, commands, system, files, clipboard`, others after), the provider's `order`, title. It keeps `maxResults` ranked results and appends the fallbacks, and keeps only the latest started search's results for `execute`. An empty query returns the most-used items (recent), each resolved through its provider's `lookup` without any search. `execute(id, alt, now)` returns an `Outcome`: `Run { action, hide }`, `Confirm { message }` (a second execute of the same id within 5 s runs it) or `Unknown`. Reload settings keeps the bar open (`hide = false`).
 
 **Matching** (`matcher.rs`, `text.rs`): `text::fold` lowercases and strips diacritics (Romanian included, plus `ß æ ø ł đ`). `Query` and `Target` are folded once; `score` returns a `Tier` (weakest to strongest: Fuzzy, Substring, Initials, WordPrefix, Prefix, Exact) and a score inside the tier.
 
@@ -90,7 +90,7 @@ Registered in `src-tauri/src/lib.rs` (`generate_handler!`); the UI side is `ui/s
 
 | Command | Arguments | Returns | Notes |
 | --- | --- | --- | --- |
-| `search` | `query` | `ResultItem[]` | `engine.search`, synchronous |
+| `search` | `query` | `ResultItem[]` | `engine.search`; `#[tauri::command(async)]`, off the main thread |
 | `execute` | `id`, `alt` | `{ status: "done" \| "confirm" \| "error", message, keepOpen }` | `#[tauri::command(async)]`; saves `usage.json` after a success; a failure is logged through `clipboard::execute_log_line` (never the raw id of a clipboard item) |
 | `hide_window` | none | none | hides the main window |
 | `resize_window` | `height` | none | the UI reports the panel height (input + up to 8 rows + footer + chrome); the width is kept |
@@ -99,7 +99,8 @@ Registered in `src-tauri/src/lib.rs` (`generate_handler!`); the UI side is `ui/s
 | Event (backend to UI) | Emitted when | UI reaction |
 | --- | --- | --- |
 | `quickbar://shown` | `window::show` | resets query and selection, focuses the input, searches (an empty query lists recent items) |
-| `quickbar://index-updated` | apps or files index published, new clipboard text pushed | re-runs the current query, keeping the selected row |
+| `quickbar://index-updated` | apps or files index published, new clipboard text pushed | re-runs the current query, keeping the selected row; skipped while the bar is hidden |
+| `quickbar://hidden` | every hide (blur, Esc, Alt+F4, hotkey, after a run) | stops re-running on index updates until the next show |
 
 UI behavior in `ui/src/app.ts` (`mountApp`): combobox and listbox ARIA, latest response wins, activations ignored while a run is in flight, after a run that hid the window, and for 600 ms after a confirm question, so a double tap never confirms. The footer shows messages and key hints.
 

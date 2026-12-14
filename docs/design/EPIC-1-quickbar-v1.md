@@ -28,9 +28,9 @@ One role: the person logged in to Windows. No accounts, no network service, no a
 
 ## Scope
 
-**In:** resident process and hidden window, Alt+Space toggle, tray icon (open, settings, quit), single instance, launch at login, fuzzy matching with diacritics folding, frecency ranking persisted locally, apps provider, file index on configured folders with live updates, calculator, web search fallback and direct URL opening, system commands with confirmation for destructive ones, clipboard history in memory, settings file with defaults, a demo backend so the UI runs in a plain browser, Windows CI build (installer and portable exe).
+**In:** resident process and hidden window, Alt+Space toggle, tray icon (open, settings, quit), single instance, launch at login, fuzzy matching with diacritics folding, frecency ranking persisted locally, apps provider, file index on configured folders with live updates, calculator, web search fallback and direct URL opening, system commands with confirmation for destructive ones, clipboard history in memory, settings file with defaults, a demo backend so the UI runs in a plain browser, Windows CI build (installer and portable exe), app icons in results (QB-15, added at the human's request after the first epic review), and a GitHub Release with a direct installer download for each `v*` tag (QB-16).
 
-**Later:** settings window, app icons extracted from executables, plugins (script protocol), unit and currency conversion, window switcher, snippets, Everything integration, whole-disk NTFS index, paste directly into the previous window, code signing, auto-update.
+**Later:** settings window, icons for files and folders, plugins (script protocol), unit and currency conversion, window switcher, snippets, Everything integration, whole-disk NTFS index, paste directly into the previous window, code signing, auto-update.
 
 **Out:** macOS and Linux as supported platforms (Linux builds only to run the gates), cloud sync, accounts, telemetry.
 
@@ -93,11 +93,13 @@ Ranking order in `Engine::search`: pinned first; then learned items (executed be
 
 Background work: indexers run on their own threads at startup and push updates into their provider (each provider holds its index behind an `RwLock`); after an update the shell emits `quickbar://index-updated` and the UI re-runs the current query while the bar is shown; every hide emits `quickbar://hidden`, and the UI skips index updates until the next show. Showing the window never waits for an index.
 
+Icons (QB-15): app icons come from the Windows shell (`IShellItemImageFactory` on the shortcut path or `shell:AppsFolder\<AppID>`, 64x64), are encoded as PNG by the core and kept as files in `%LOCALAPPDATA%\dev.quickbar.app\icons\`, and reach the UI as `data:` URLs in `ResultItem.icon`. They are read on the icon thread after each apps index publish (missing ones first, then one refresh of all per start), never on the keystroke or show path; one `quickbar://index-updated` per batch.
+
 File index limits (accepted for v1): the file provider hands the engine its best 1000 matches per query, chosen by tier, then match score, then recency and path length, so a file the user picked before can drop out when 1000 or more matches rank before it. A root that does not exist at start (an unplugged drive, a folder created later) is never watched afterwards; restart quickbar after creating it. When the OS reports lost watcher events, the index is rebuilt in the background.
 
 ### UI (`ui/src`)
 
-One window, 720 px wide, transparent, no frame, always on top, not in the taskbar. A rounded panel: search input (56 px), result rows (48 px: icon glyph by kind, title with matched characters highlighted is Later, subtitle), a footer hint ("Enter open · Shift+Enter alternate · Esc close"). The window height follows the content through `resize_window`.
+One window, 720 px wide, transparent, no frame, always on top, not in the taskbar. A rounded panel: search input (56 px), result rows (48 px: the app's own icon on app rows when one is available, otherwise an icon glyph by kind, title with matched characters highlighted is Later, subtitle), a footer hint ("Enter open · Shift+Enter alternate · Esc close"). The window height follows the content through `resize_window`.
 
 Keys: Up and Down move the selection (wrapping), Enter runs, Shift+Enter or Ctrl+Enter runs the alternate action, Esc clears then hides. Mouse: hover selects, click runs. States: empty query shows recent items or the hint "Type to search apps, files, and commands"; no matches shows only the fallbacks; a `confirm` result shows its message in the footer and keeps the bar open; an `error` result shows the message in the footer. Responses carry a sequence number so a slow older response never overwrites a newer one. Accessibility: `role="listbox"` with `role="option"` rows and `aria-activedescendant`, visible focus, contrast AA in light and dark (follows the Windows theme).
 
@@ -154,6 +156,8 @@ Single user, no flag. The CI artifact is the release. Launch at login is on by d
 | 13 | Clipboard paste | copy back and let the user press Ctrl+V; simulate Ctrl+V into the previous window | copy back | no input injection, no focus juggling; paste-in-place is Later | Decided |
 | 14 | Name | quickbar | quickbar | short, neutral; easy to rename | Decided |
 | 15 | Confirm double tap | rely on the 5 s confirm window only; ignore activations briefly after the question | the UI ignores any activation of a row (Enter or click) for 600 ms after a confirm question; an early one is ignored, not counted, and the message stays; a query change drops the pause; the engine's 5 s window is unchanged | a quick double tap or double click on Restart must not confirm it (QB-1 UI test F3); input debounce is presentation timing, so it lives in `ui/src/app.ts` | Decided (coordinator, QB-1 review round 2) |
+| 16 | App icons | none (glyphs); shell icons extracted per search; shell icons extracted in the background and cached as PNG files | background extraction with a disk cache, `data:` URLs in `ResultItem.icon` | the human asked for icons; the keystroke and show paths must stay free of OS calls; data URLs need no file-system scope in the webview (CSP already allows `data:`) | Decided (coordinator, human request after the epic review) |
+| 17 | Installer download | CI artifact only; GitHub Release on `v*` tags | Release on `v*` tags with stable asset names (`quickbar-setup.exe`, `quickbar-portable.exe`) | an artifact needs a login and a zip; a release gives one public link (`releases/latest/download/quickbar-setup.exe`) | Decided (coordinator, human request) |
 
 ## Risks
 
@@ -176,6 +180,8 @@ Single user, no flag. The CI artifact is the release. Launch at login is on by d
 | QB-5 | File index | QB-1 | 2 | core `files`, shell watcher | `providers.rs`, `core/lib.rs`, `CHANGELOG.md` | MEDIUM | full | standard / standard / - / standard |
 | QB-6 | Clipboard history | QB-1 | 2 | core `clipboard`, `platform/clipboard.rs`, UI preview | `providers.rs`, `core/lib.rs`, `CHANGELOG.md` | MEDIUM | full | standard / standard / small / large |
 | QB-7 | Tray, launch at login, single instance, window effects | QB-1 | 2 | shell | `lib.rs`, `Cargo.toml`, `CHANGELOG.md` | MEDIUM | full | standard / standard / - / standard |
+| QB-15 | App results show the app's own icon | QB-2, QB-11 | 3 | core `apps`, icon store, `platform/icons.rs`, UI rows | `apps.rs`, `Cargo.toml`, `ui/src/app.ts`, `CHANGELOG.md` | MEDIUM | full | large / standard / standard / large |
+| QB-16 | A tagged version publishes the installer on the Releases page | QB-1 | 3 | CI workflow, README | `ci.yml`, `README.md`, `CHANGELOG.md` | SMALL | fast | standard / - / - / standard |
 
 **Parallelism:** 7 stories, critical path 2, widest wave 6 stories (run 3 at a time on this machine); 1 on the fast track.
 

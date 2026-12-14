@@ -1,7 +1,7 @@
 ---
 id: QB-15
 title: App results show the app's own icon
-status: In Review
+status: Done
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-2, QB-11]
@@ -64,3 +64,5 @@ On Windows, after installing the build of this head: the app rows show icons (cl
 - 2026-12-14 impl-QB-15: In Progress on story/QB-15-app-icons from epic/EPIC-1-quickbar-v1 at 16cd507.
 - 2026-12-14 impl-QB-15: pull request #18 opened against epic/EPIC-1-quickbar-v1 (head 860fb10; CI run 49231664563 green on Linux and Windows, notepad icon test passed), status In Progress to In Review. Routine write under the standing approval from Aleonor1 for QB-15.
 - 2026-12-14 impl-QB-15: review round 2 on PR #18 (review REVISE at d42fc94): stored icons scaled down to at most 64x64, a source without an icon retried on each index pass, save errors returned and logged once, extractor panics counted as no icon, COM paired with CoUninitialize and saved icons loaded even without COM; manual-test row 4 corrected and row 9 added. Status stays In Review.
+- 2026-12-14 qa-QB-15, ui-QB-15, review-QB-15: PASS on 7640bf8 (round 2; Windows CI run 49236617794 green, notepad icon returned and stored at 64x64). Known limitation: the release profile has panic = "abort", so the extractor's catch_unwind protects dev and test builds only.
+- 2026-12-14 coordinator: merged into epic/EPIC-1-quickbar-v1 as 367e466 (PR #18, qa, ui and review PASS on 7640bf8). Done.

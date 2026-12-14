@@ -63,7 +63,7 @@ fn publish(
     if let Err(e) = app.emit("quickbar://index-updated", ()) {
         log::warn!("index-updated: {e}");
     }
-    // The icon thread ends only with the process.
+    // Fails only when the icon thread has ended (COM unavailable): no icons to read then.
     let _ = icons.send(());
 }
 

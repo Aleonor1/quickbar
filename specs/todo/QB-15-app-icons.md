@@ -1,7 +1,7 @@
 ---
 id: QB-15
 title: App results show the app's own icon
-status: In Progress
+status: In Review
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-2, QB-11]
@@ -62,3 +62,4 @@ On Windows, after installing the build of this head: the app rows show icons (cl
 
 ## Delivery log
 - 2026-12-14 impl-QB-15: In Progress on story/QB-15-app-icons from epic/EPIC-1-quickbar-v1 at 16cd507.
+- 2026-12-14 impl-QB-15: pull request #18 opened against epic/EPIC-1-quickbar-v1 (head 860fb10; CI run 49231664563 green on Linux and Windows, notepad icon test passed), status In Progress to In Review. Routine write under the standing approval from Aleonor1 for QB-15.

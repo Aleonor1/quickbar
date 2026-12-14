@@ -8,10 +8,11 @@ use quickbar_core::calc::CalcProvider;
 use quickbar_core::commands::CommandsProvider;
 use quickbar_core::engine::Engine;
 use quickbar_core::files::FileProvider;
+use quickbar_core::icons::IconStore;
 use quickbar_core::settings::Settings;
 use quickbar_core::system::SystemProvider;
 use quickbar_core::web::WebProvider;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use crate::files_watch;
 use crate::platform;
@@ -29,9 +30,13 @@ pub fn register(engine: &mut Engine, settings: &Settings, app: &AppHandle) {
     crate::platform::clipboard::register(engine, settings, app);
 
     // Apps: the index fills in the background; the shell keeps a handle to it.
-    let apps = Arc::new(AppsProvider::new());
+    // QB-15: icons cached in %LOCALAPPDATA%\dev.quickbar.app\icons.
+    let icon_dir = app.path().app_local_data_dir().ok();
+    let icons = Arc::new(IconStore::new(icon_dir.map(|dir| dir.join("icons"))));
+    let apps = Arc::new(AppsProvider::with_icons(icons.clone()));
     engine.add_provider(Box::new(apps.clone()));
-    platform::apps::start(apps, app.clone());
+    let icon_work = platform::icons::start(apps.clone(), icons, app.clone());
+    platform::apps::start(apps, icon_work, app.clone());
 
     // Files: the shell keeps a handle for the background indexer.
     let files = Arc::new(FileProvider::new(

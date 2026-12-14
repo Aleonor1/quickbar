@@ -1,22 +1,24 @@
 //! Keeps the apps provider's index current: the Start menu shortcuts at
-//! startup, `Get-StartApps` a moment later, then every 10 minutes. Windows
-//! only; elsewhere it does nothing.
+//! startup, `Get-StartApps` a moment later, then every 10 minutes. After each
+//! publish it asks the icon thread for the icon work. Windows only; elsewhere
+//! it does nothing.
 
+use std::sync::mpsc::Sender;
 use std::sync::Arc;
 
 use quickbar_core::apps::AppsProvider;
 use tauri::AppHandle;
 
-/// Starts the background indexer for `provider`.
-pub fn start(provider: Arc<AppsProvider>, app: AppHandle) {
+/// Starts the background indexer for `provider`; `icons` is the icon thread.
+pub fn start(provider: Arc<AppsProvider>, icons: Sender<()>, app: AppHandle) {
     #[cfg(windows)]
-    std::thread::spawn(move || index_forever(&provider, &app));
+    std::thread::spawn(move || index_forever(&provider, &icons, &app));
     #[cfg(not(windows))]
-    let _ = (provider, app);
+    let _ = (provider, icons, app);
 }
 
 #[cfg(windows)]
-fn index_forever(provider: &AppsProvider, app: &AppHandle) {
+fn index_forever(provider: &AppsProvider, icons: &Sender<()>, app: &AppHandle) {
     use quickbar_core::apps::{parse_start_apps, scan_shortcuts, start_menu_roots, AppsIndexer};
     use std::time::Duration;
 
@@ -28,7 +30,12 @@ fn index_forever(provider: &AppsProvider, app: &AppHandle) {
         let shortcuts = scan_shortcuts(&roots);
         if first {
             // Shortcuts at once; Get-StartApps follows.
-            publish(provider, app, indexer.publish(shortcuts.clone(), None));
+            publish(
+                provider,
+                icons,
+                app,
+                indexer.publish(shortcuts.clone(), None),
+            );
             first = false;
         }
         let start_apps = match get_start_apps() {
@@ -38,19 +45,26 @@ fn index_forever(provider: &AppsProvider, app: &AppHandle) {
                 None
             }
         };
-        publish(provider, app, indexer.publish(shortcuts, start_apps));
+        publish(provider, icons, app, indexer.publish(shortcuts, start_apps));
         std::thread::sleep(REFRESH);
     }
 }
 
 #[cfg(windows)]
-fn publish(provider: &AppsProvider, app: &AppHandle, entries: Vec<quickbar_core::apps::AppEntry>) {
+fn publish(
+    provider: &AppsProvider,
+    icons: &Sender<()>,
+    app: &AppHandle,
+    entries: Vec<quickbar_core::apps::AppEntry>,
+) {
     use tauri::Emitter;
 
     provider.replace(entries);
     if let Err(e) = app.emit("quickbar://index-updated", ()) {
         log::warn!("index-updated: {e}");
     }
+    // The icon thread ends only with the process.
+    let _ = icons.send(());
 }
 
 /// The output of `Get-StartApps`, UTF-8 encoded. An error names why there is

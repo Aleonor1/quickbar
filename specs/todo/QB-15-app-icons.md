@@ -1,7 +1,7 @@
 ---
 id: QB-15
 title: App results show the app's own icon
-status: To Do
+status: In Review
 effort: MEDIUM
 epic: EPIC-1
 depends_on: [QB-2, QB-11]
@@ -61,3 +61,6 @@ As a user, I see the familiar icon next to each app in the results, so I recogni
 On Windows, after installing the build of this head: the app rows show icons (classic and Store), and after quitting and starting again the icons are there at once (manual-test rows).
 
 ## Delivery log
+- 2026-12-14 impl-QB-15: In Progress on story/QB-15-app-icons from epic/EPIC-1-quickbar-v1 at 16cd507.
+- 2026-12-14 impl-QB-15: pull request #18 opened against epic/EPIC-1-quickbar-v1 (head 860fb10; CI run 49231664563 green on Linux and Windows, notepad icon test passed), status In Progress to In Review. Routine write under the standing approval from Aleonor1 for QB-15.
+- 2026-12-14 impl-QB-15: review round 2 on PR #18 (review REVISE at d42fc94): stored icons scaled down to at most 64x64, a source without an icon retried on each index pass, save errors returned and logged once, extractor panics counted as no icon, COM paired with CoUninitialize and saved icons loaded even without COM; manual-test row 4 corrected and row 9 added. Status stays In Review.

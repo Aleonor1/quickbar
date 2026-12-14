@@ -1,6 +1,8 @@
 //! What a result is and what running it does. These types cross the IPC
 //! boundary, so their JSON shape is the contract with `ui/src/ipc.ts`.
 
+use std::sync::Arc;
+
 use serde::Serialize;
 
 /// The kind of a result; the UI picks a glyph from it.
@@ -25,7 +27,9 @@ pub struct ResultItem {
     pub title: String,
     pub subtitle: String,
     pub kind: Kind,
-    pub icon: Option<String>,
+    /// The app's own icon as a `data:` URL; `None` shows the kind's glyph.
+    /// Shared, so a result costs no copy of the image.
+    pub icon: Option<Arc<str>>,
 }
 
 /// What running a result does. The shell performs it.
@@ -79,6 +83,21 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&item).unwrap(),
             json!({"id": "cmd:quit", "title": "Quit quickbar", "subtitle": "quickbar", "kind": "command", "icon": null})
+        );
+    }
+
+    #[test]
+    fn an_icon_serializes_as_its_data_url_string() {
+        let item = ResultItem {
+            id: "app:notepad".into(),
+            title: "Notepad".into(),
+            subtitle: "Application".into(),
+            kind: Kind::App,
+            icon: Some(Arc::from("data:image/png;base64,iVBORw0KGgo=")),
+        };
+        assert_eq!(
+            serde_json::to_value(&item).unwrap()["icon"],
+            json!("data:image/png;base64,iVBORw0KGgo=")
         );
     }
 

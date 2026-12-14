@@ -140,3 +140,19 @@ Files and folders under Desktop, Documents, and Downloads (or `fileRoots`). The 
 | 6 | Type `clear clipboard` and press Enter on "Clear clipboard history". Show the bar and type `clip`. | No item is listed. Copy a new text: it appears again. |
 | 7 | Set `"clipboardHistorySize": 3` in `settings.json` and restart quickbar. Copy five different texts, then show the bar and type `clip`. | Only the newest three texts are listed. Set it back to `50`. |
 | 8 | Quit quickbar, start it again, show the bar and type `clip`. | The earlier history is gone (it lives in memory only). Search `%APPDATA%\dev.quickbar.app\` and the log folder for a text you copied: it is nowhere. |
+
+## QB-15 App icons
+
+Delete `%LOCALAPPDATA%\dev.quickbar.app\icons\` before row 1 to test a first start.
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Start quickbar after installing it, press Alt+Space at once, and type letters while the icons load (for example `n`, `no`, `not`, then `chrome`). | Results follow every keystroke with no lag or stutter. App rows show the generic app glyph at first; within a few seconds the list refreshes by itself and the rows show icons. |
+| 2 | Type the name of a classic app from the Start menu (for example `notepad`). | The row shows Notepad's own icon, 24 pixels, sharp, in place of the glyph. |
+| 3 | Type the name of a Store app (for example `calculator`) a few seconds after startup. | The row shows the Calculator icon. |
+| 4 | Find an app without a usable icon (for example a Start menu shortcut whose target was deleted, or an `.url` shortcut without an icon). | Its row shows the generic Windows icon (the shell draws one for most such shortcuts) or the quickbar app glyph (when the shell gives no image). For the glyph, the log has one "icon of ..." warning for it, however long quickbar runs, and nothing crashes. |
+| 5 | Type `quit`, `restart`, `12*7+3`, `clip`, and a file name. | Commands, system commands, the calculator, clipboard items, and files keep their glyphs. |
+| 6 | Quit quickbar from the tray, start it again, and type `notepad` at once. | The icon is there at once, with no glyph first. `%LOCALAPPDATA%\dev.quickbar.app\icons\` holds one `.png` file per app. |
+| 7 | Run an app from the list, then show the bar with an empty query. | The recent app is listed with its icon. |
+| 8 | Switch Windows to dark mode and show the bar with app results. | The icons are drawn as they are (no theming); the rows stay readable. |
+| 9 | Quit quickbar, delete the folder `%LOCALAPPDATA%\dev.quickbar.app\icons\`, create an empty file named `icons` in its place, start quickbar, and type an app name. | Icons still show. The log has one "icons not saved: ..." warning naming that path, however many icons are read; after a restart the icons come after a few seconds instead of at once. Delete the file afterwards. |

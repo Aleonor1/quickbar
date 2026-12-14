@@ -87,6 +87,12 @@ body {
   font-size: 13px;
   font-weight: 600;
 }
+.icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
 .text {
   display: flex;
   flex-direction: column;

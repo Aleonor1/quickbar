@@ -54,9 +54,31 @@ function entry(id: string, kind: Kind, title: string, subtitle: string, more: Pa
   return { item: { id, title, subtitle, kind, icon: null }, ...more };
 }
 
+/** A small SVG icon as a data URL; the real backend sends PNG data URLs. */
+const svgIcon = (body: string) =>
+  "data:image/svg+xml," +
+  encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">${body}</svg>`);
+
+const CODE_ICON = svgIcon(
+  '<rect width="24" height="24" rx="5" fill="#1f6fb2"/>' +
+    '<path d="M9 7l-5 5 5 5M15 7l5 5-5 5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+);
+const CHROME_ICON = svgIcon(
+  '<path d="M12 12V1a11 11 0 0 1 9.53 16.5z" fill="#db4437"/>' +
+    '<path d="M12 12l9.53 5.5a11 11 0 0 1-19.06 0z" fill="#0f9d58"/>' +
+    '<path d="M12 12L2.47 17.5A11 11 0 0 1 12 1z" fill="#f4b400"/>' +
+    '<circle cx="12" cy="12" r="5.5" fill="#fff"/><circle cx="12" cy="12" r="4.2" fill="#4285f4"/>',
+);
+
+/** An app with its own icon; any other entry shows the glyph of its kind. */
+function app(id: string, title: string, icon: string): DemoEntry {
+  const sample = entry(id, "app", title, "Application");
+  return { ...sample, item: { ...sample.item, icon } };
+}
+
 export const DEMO_ENTRIES: DemoEntry[] = [
-  entry("app:code", "app", "Visual Studio Code", "Application"),
-  entry("app:chrome", "app", "Google Chrome", "Application"),
+  app("app:code", "Visual Studio Code", CODE_ICON),
+  app("app:chrome", "Google Chrome", CHROME_ICON),
   entry("app:broken", "app", "Broken shortcut", "Application", { error: "Could not open Broken shortcut" }),
   entry("file:raport", "file", "Raport Școală.docx", "~/Documents", { alt: "Reveal in File Explorer" }),
   entry("folder:downloads", "folder", "Downloads", "~"),

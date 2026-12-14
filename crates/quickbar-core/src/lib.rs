@@ -12,6 +12,7 @@ pub mod engine;
 pub mod files;
 pub mod frecency;
 pub mod hotkey;
+pub mod icons;
 pub mod item;
 pub mod matcher;
 pub mod os;

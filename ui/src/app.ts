@@ -32,6 +32,19 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
   return node;
 }
 
+/** The row's decorative picture: the item's own icon, or the glyph of its kind when it has none or the icon fails to load. */
+function picture(item: ResultItem): HTMLElement {
+  const glyph = element("span", "glyph", GLYPHS[item.kind]);
+  glyph.setAttribute("aria-hidden", "true");
+  if (!item.icon) return glyph;
+  const icon = element("img", "icon");
+  icon.alt = "";
+  icon.setAttribute("aria-hidden", "true");
+  icon.addEventListener("error", () => icon.replaceWith(glyph));
+  icon.src = item.icon;
+  return icon;
+}
+
 /** Renders the launcher into `root` and drives it through `backend`. */
 export function mountApp(root: HTMLElement, backend: Backend): void {
   const input = element("input", "search");
@@ -92,11 +105,9 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
     const li = element("li", "row");
     li.id = `result-${index}`;
     li.setAttribute("role", "option");
-    const glyph = element("span", "glyph", GLYPHS[item.kind]);
-    glyph.setAttribute("aria-hidden", "true");
     const text = element("span", "text");
     text.append(element("span", "title", item.title), element("span", "subtitle", item.subtitle));
-    li.append(glyph, text);
+    li.append(picture(item), text);
     li.addEventListener("mousemove", () => select(index));
     li.addEventListener("click", () => void run(index, false));
     return li;

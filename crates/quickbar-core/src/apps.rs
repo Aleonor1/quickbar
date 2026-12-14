@@ -4,8 +4,9 @@
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 
+use crate::icons::IconStore;
 use crate::item::{Action, Kind, ResultItem};
 use crate::matcher::{score, Match, Query, Target};
 use crate::provider::{Candidate, Provider, BY_ID};
@@ -27,6 +28,17 @@ pub enum AppLaunch {
     Shortcut(PathBuf),
     /// Start the app with this AppUserModelID through `shell:AppsFolder`.
     AppsFolder(String),
+}
+
+impl AppLaunch {
+    /// What the shell reads the app's icon from: the shortcut file, or the
+    /// app in `shell:AppsFolder`.
+    pub fn icon_source(&self) -> String {
+        match self {
+            AppLaunch::Shortcut(path) => path.to_string_lossy().into_owned(),
+            AppLaunch::AppsFolder(app_id) => format!("shell:AppsFolder\\{app_id}"),
+        }
+    }
 }
 
 /// One installed app.
@@ -185,6 +197,7 @@ impl AppsIndexer {
 /// The apps provider: an in-memory index a background thread replaces.
 pub struct AppsProvider {
     index: RwLock<Vec<Indexed>>,
+    icons: Arc<IconStore>,
 }
 
 struct Indexed {
@@ -192,13 +205,26 @@ struct Indexed {
     item: ResultItem,
     action: Action,
     alt_action: Option<Action>,
+    icon_source: String,
 }
 
 impl AppsProvider {
     pub fn new() -> Self {
+        Self::with_icons(Arc::default())
+    }
+
+    /// A provider whose results carry the icons in `icons`.
+    pub fn with_icons(icons: Arc<IconStore>) -> Self {
         AppsProvider {
             index: RwLock::new(Vec::new()),
+            icons,
         }
+    }
+
+    /// The icon source of every app in the index, in index order.
+    pub fn icon_sources(&self) -> Vec<String> {
+        let index = self.index.read().unwrap();
+        index.iter().map(|app| app.icon_source.clone()).collect()
     }
 
     /// Swaps in a new list at once: a search sees the old list or the new.
@@ -210,6 +236,7 @@ impl AppsProvider {
 
 impl Indexed {
     fn new(entry: AppEntry) -> Self {
+        let icon_source = entry.launch.icon_source();
         let (action, alt_action) = match entry.launch {
             AppLaunch::Shortcut(path) => {
                 let path = path.to_string_lossy().into_owned();
@@ -239,11 +266,18 @@ impl Indexed {
             },
             action,
             alt_action,
+            icon_source,
         }
     }
 
-    fn candidate(&self, matched: Match) -> Candidate {
-        let mut candidate = Candidate::new(self.item.clone(), self.action.clone(), matched);
+    /// The one place a result is built, for a search and a lookup alike: the
+    /// icon is whatever the store holds now (`None` shows the glyph).
+    fn candidate(&self, matched: Match, icons: &IconStore) -> Candidate {
+        let item = ResultItem {
+            icon: icons.get(&self.icon_source),
+            ..self.item.clone()
+        };
+        let mut candidate = Candidate::new(item, self.action.clone(), matched);
         candidate.alt_action = self.alt_action.clone();
         candidate
     }
@@ -263,7 +297,7 @@ impl Provider for AppsProvider {
     fn search(&self, query: &Query, out: &mut Vec<Candidate>) {
         for app in self.index.read().unwrap().iter() {
             if let Some(matched) = score(query, &app.target) {
-                out.push(app.candidate(matched));
+                out.push(app.candidate(matched, &self.icons));
             }
         }
     }
@@ -272,7 +306,7 @@ impl Provider for AppsProvider {
     fn lookup(&self, id: &str, _query: &str) -> Option<Candidate> {
         let index = self.index.read().unwrap();
         let app = index.iter().find(|app| app.item.id == id)?;
-        Some(app.candidate(BY_ID))
+        Some(app.candidate(BY_ID, &self.icons))
     }
 }
 
@@ -280,11 +314,13 @@ impl Provider for AppsProvider {
 mod tests {
     use super::*;
     use crate::engine::{Engine, Outcome};
+    use crate::icons::tests::sample_png;
+    use crate::icons::IconWork;
     use crate::matcher::Tier;
     use crate::settings::Settings;
     use crate::tests::temp_dir;
+    use std::cell::Cell;
     use std::fs;
-    use std::sync::Arc;
 
     const CALC_ID: &str = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App";
 
@@ -613,6 +649,114 @@ mod tests {
         assert_eq!(provider.lookup("app:paint", "paint"), None);
         provider.replace(Vec::new());
         assert_eq!(provider.lookup("app:notepad", "note"), None);
+    }
+
+    #[test]
+    fn the_icon_source_is_the_shortcut_path_or_the_apps_folder_name() {
+        assert_eq!(
+            shortcut("Notepad").launch.icon_source(),
+            "C:\\Menu\\Notepad.lnk"
+        );
+        assert_eq!(
+            store("Calculator", CALC_ID).launch.icon_source(),
+            format!("shell:AppsFolder\\{CALC_ID}")
+        );
+        let provider = AppsProvider::new();
+        provider.replace(vec![shortcut("Notepad"), store("Calculator", CALC_ID)]);
+        assert_eq!(
+            provider.icon_sources(),
+            [
+                "C:\\Menu\\Notepad.lnk".to_string(),
+                format!("shell:AppsFolder\\{CALC_ID}")
+            ]
+        );
+        provider.replace(Vec::new());
+        assert!(provider.icon_sources().is_empty());
+    }
+
+    #[test]
+    fn an_app_carries_its_stored_icon_in_search_and_lookup_alike() {
+        let icons = Arc::new(IconStore::new(None));
+        icons.put("C:\\Menu\\Notepad.lnk", &sample_png(10)).unwrap();
+        icons
+            .put(&format!("shell:AppsFolder\\{CALC_ID}"), &sample_png(20))
+            .unwrap();
+        let provider = AppsProvider::with_icons(icons.clone());
+        provider.replace(vec![
+            shortcut("Notepad"),
+            store("Calculator", CALC_ID),
+            shortcut("Paint"),
+        ]);
+        let expected = [
+            ("Notepad", "app:notepad", icons.get("C:\\Menu\\Notepad.lnk")),
+            (
+                "Calculator",
+                "app:calculator",
+                icons.get(&format!("shell:AppsFolder\\{CALC_ID}")),
+            ),
+            ("Paint", "app:paint", None),
+        ];
+        for (name, id, icon) in expected {
+            let mut found = Vec::new();
+            provider.search(&Query::new(name), &mut found);
+            assert_eq!(found.len(), 1, "{name}");
+            let searched = found.pop().unwrap().item;
+            let looked_up = provider.lookup(id, &fold(name)).unwrap().item;
+            assert_eq!(searched.icon, icon, "{name}");
+            assert_eq!(looked_up, searched, "{name}");
+        }
+        let notepad = provider.lookup("app:notepad", "note").unwrap().item;
+        assert!(notepad
+            .icon
+            .unwrap()
+            .starts_with("data:image/png;base64,iVBORw0KGgo"));
+        assert_ne!(
+            icons.get("C:\\Menu\\Notepad.lnk"),
+            icons.get(&format!("shell:AppsFolder\\{CALC_ID}"))
+        );
+    }
+
+    #[test]
+    fn an_icon_stored_after_the_index_shows_on_the_next_search() {
+        let icons = Arc::new(IconStore::new(None));
+        let provider = AppsProvider::with_icons(icons.clone());
+        provider.replace(vec![shortcut("Notepad")]);
+        let icon = || {
+            let mut found = Vec::new();
+            provider.search(&Query::new("note"), &mut found);
+            found.pop().unwrap().item.icon
+        };
+        assert_eq!(icon(), None);
+        icons.put("C:\\Menu\\Notepad.lnk", &sample_png(10)).unwrap();
+        assert_eq!(icon(), icons.get("C:\\Menu\\Notepad.lnk"));
+        assert!(icon().is_some());
+    }
+
+    #[test]
+    fn search_and_the_empty_query_never_ask_for_an_icon() {
+        let icons = Arc::new(IconStore::new(None));
+        let apps = Arc::new(AppsProvider::with_icons(icons.clone()));
+        apps.replace(vec![shortcut("Notepad"), store("Calculator", CALC_ID)]);
+        let mut engine = Engine::new(Settings::default());
+        engine.add_provider(Box::new(apps.clone()));
+        let asked = Cell::new(0);
+        let extract = |_: &str| {
+            asked.set(asked.get() + 1);
+            Ok(sample_png(1))
+        };
+        IconWork::new().run(&icons, &apps.icon_sources(), extract, || {}, |_| {});
+        assert_eq!(asked.get(), 2);
+        assert!(engine.search("note")[0].icon.is_some());
+        engine.execute("app:notepad", false, 1);
+        engine.search("calc");
+        engine.execute("app:calculator", false, 2);
+        let recent = engine.search("");
+        assert_eq!(recent.len(), 2);
+        assert!(recent.iter().all(|item| item.icon.is_some()));
+        for query in ["n", "notepad", "zzz", " ", ""] {
+            engine.search(query);
+        }
+        assert_eq!(asked.get(), 2);
     }
 
     #[test]

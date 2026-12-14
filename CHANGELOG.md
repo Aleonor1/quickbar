@@ -4,6 +4,8 @@ All notable changes to quickbar. Versions follow semver.
 
 ## [Unreleased]
 
+- QB-17 Release hardening: the release workflow now hands its write token only to the step that publishes the release, and the checkout no longer stores it, so the install scripts and build scripts of dependencies cannot read it.
+
 ## [0.2.0] - 2026-12-14
 
 - QB-15 App icons: app results (classic programs and Microsoft Store apps) show the app's own icon instead of the generic glyph. Icons are read from Windows in the background and cached in `%LOCALAPPDATA%\dev.quickbar.app\icons\`, so typing and showing the bar stay as fast as before and icons are there at once after a restart; an app without a usable icon keeps the glyph.

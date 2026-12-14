@@ -9,7 +9,7 @@ export default defineConfig({
   build: { outDir: "../dist", emptyOutDir: true, target: "es2022" },
   test: {
     root: ".",
-    include: ["ui/src/**/*.test.ts"],
+    include: ["ui/src/**/*.test.ts", "scripts/**/*.test.mjs"],
     environment: "jsdom",
     coverage: {
       provider: "v8",

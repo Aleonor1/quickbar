@@ -1,10 +1,13 @@
 name: release
 
-# Runs only when a tag v* is pushed. Branch pushes and pull requests are
-# handled by ci.yml and never reach this workflow.
+# Runs when a tag v* is pushed, or when a release is published in the web UI
+# (which creates its tag). Branch pushes and pull requests are handled by
+# ci.yml and never reach this workflow.
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -16,8 +19,12 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write
+    concurrency:
+      group: release-${{ github.event.release.tag_name || github.ref_name }}
+      cancel-in-progress: false
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ github.event.release.tag_name || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,7 +33,7 @@ jobs:
           cache: npm
       - name: Tag matches the version in tauri.conf.json
         shell: bash
-        run: node scripts/check-release-tag.mjs "$GITHUB_REF_NAME"
+        run: node scripts/check-release-tag.mjs "$TAG"
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -49,15 +56,20 @@ jobs:
           fi
           cp "${installers[0]}" release-assets/quickbar-setup.exe
           cp target/release/quickbar.exe release-assets/quickbar-portable.exe
-          cat > release-notes.md <<NOTES
-          quickbar ${GITHUB_REF_NAME} for Windows.
-
-          - quickbar-setup.exe: the installer. It needs no admin rights.
-          - quickbar-portable.exe: the same app as a single file, no install.
-
-          This build is not code-signed, so Windows SmartScreen asks for confirmation the first time: choose "More info", then "Run anyway".
-
-          Changes: https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/CHANGELOG.md
-          NOTES
-          gh release create "$GITHUB_REF_NAME" release-assets/quickbar-setup.exe release-assets/quickbar-portable.exe \
-            --verify-tag --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "release $TAG exists: attaching the assets, keeping its title and notes"
+            gh release upload "$TAG" release-assets/quickbar-setup.exe release-assets/quickbar-portable.exe --clobber
+          else
+            {
+              echo "quickbar ${TAG} for Windows."
+              echo
+              echo "- quickbar-setup.exe: the installer. It needs no admin rights."
+              echo "- quickbar-portable.exe: the same app as a single file, no install."
+              echo
+              echo 'This build is not code-signed, so Windows SmartScreen asks for confirmation the first time: choose "More info", then "Run anyway".'
+              echo
+              echo "Changes: https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/CHANGELOG.md"
+            } > release-notes.md
+            gh release create "$TAG" release-assets/quickbar-setup.exe release-assets/quickbar-portable.exe \
+              --verify-tag --title "$TAG" --notes-file release-notes.md
+          fi

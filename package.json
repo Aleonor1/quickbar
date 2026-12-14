@@ -1,7 +1,7 @@
 {
   "name": "quickbar",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,6 +16,7 @@
     "@tauri-apps/api": "2.13.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.63.0",
     "@tauri-apps/cli": "2.13.1",
     "@vitest/coverage-v8": "5.1.2",

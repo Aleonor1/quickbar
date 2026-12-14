@@ -178,10 +178,10 @@ Any line after the first names a conflicting file. Also compare Colliding ids.
 | Merge a story into the epic branch | `python3 .claude/skills-pack/orchestrate-delivery/scripts/local_pr.py merge <N> --message "<KEY> merge into epic"` |
 | Story state after merging into the epic | `Done` |
 | Max review rounds per story | `5` |
-| Budget: sessions | `40` |
-| Budget: hours | `14` |
+| Budget: sessions | `0` (no limit: "Full buget nelimitat", Aleonor1) |
+| Budget: hours | `0` (no limit) |
 | Budget: fix stories | `4` |
-| Budget: tokens | `4000000` |
+| Budget: tokens | `0` (no limit: "Full buget nelimitat", Aleonor1) |
 | Tokens per session estimate | `120000` |
 | Max parallel stories | `3` |
 | Early start | `on dependency PR open` |

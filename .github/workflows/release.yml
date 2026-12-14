@@ -1,0 +1,78 @@
+name: release
+
+# Runs when a tag v* is pushed, or when a release is published in the web UI
+# (which creates its tag). Branch pushes and pull requests are handled by
+# ci.yml and never reach this workflow.
+on:
+  push:
+    tags: ["v*"]
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Publish release (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.event.release.tag_name || github.ref_name }}
+      cancel-in-progress: false
+    env:
+      TAG: ${{ github.event.release.tag_name || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Tag matches the version in tauri.conf.json
+        shell: bash
+        run: node scripts/check-release-tag.mjs "$TAG"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - name: Clippy (Windows code paths)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests (Windows)
+        run: cargo test --workspace
+      - name: Build installer and portable exe
+        run: npx tauri build
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir release-assets
+          installers=(target/release/bundle/nsis/*-setup.exe)
+          if [ "${#installers[@]}" -ne 1 ] || [ ! -f "${installers[0]}" ]; then
+            echo "expected exactly one NSIS installer in target/release/bundle/nsis" >&2
+            exit 1
+          fi
+          cp "${installers[0]}" release-assets/quickbar-setup.exe
+          cp target/release/quickbar.exe release-assets/quickbar-portable.exe
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "release $TAG exists: attaching the assets, keeping its title and notes"
+            gh release upload "$TAG" release-assets/quickbar-setup.exe release-assets/quickbar-portable.exe --clobber
+          else
+            {
+              echo "quickbar ${TAG} for Windows."
+              echo
+              echo "- quickbar-setup.exe: the installer. It needs no admin rights."
+              echo "- quickbar-portable.exe: the same app as a single file, no install."
+              echo
+              echo 'This build is not code-signed, so Windows SmartScreen asks for confirmation the first time: choose "More info", then "Run anyway".'
+              echo
+              echo "Changes: https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/CHANGELOG.md"
+            } > release-notes.md
+            gh release create "$TAG" release-assets/quickbar-setup.exe release-assets/quickbar-portable.exe \
+              --verify-tag --title "$TAG" --notes-file release-notes.md
+          fi

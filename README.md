@@ -8,9 +8,54 @@ An instant, Spotlight-style launcher for Windows. Press **Alt+Space**, type, pre
 - Clipboard history, in memory only
 - Fuzzy matching that ignores diacritics ("scoala" finds "Școala") and learns what you use most
 
+Tested in a release build with up to 200,000 indexed files (the default `fileMaxEntries`), 400 apps, and 50 clipboard items of 100 KB on a 4-core PC: a keystroke takes about 1 ms with 10,000 files (11 ms for `clip`) and 17 to 38 ms with 200,000, and the empty bar lists your recent items in under 0.1 ms at any size. Searches run off the window's thread, so a slow one never delays Alt+Space. Lower `fileMaxEntries` in `settings.json` (it applies after a restart) if typing feels slow.
+
 ## Install
 
-Download the latest `quickbar-windows` artifact from the CI run on `main`, then run the `*-setup.exe` installer (or the portable `quickbar.exe`). The build is not code-signed yet, so Windows SmartScreen asks for confirmation the first time: choose "More info", then "Run anyway".
+1. Download [quickbar-setup.exe](https://github.com/Aleonor1/quickbar/releases/latest/download/quickbar-setup.exe) (always the newest release, no login needed). All versions are on the [Releases page](https://github.com/Aleonor1/quickbar/releases); `quickbar-portable.exe` there is the same app as a single file, with no install.
+2. Run it. The installer needs no admin rights: it installs for your user only.
+3. The build is not code-signed yet, so Windows SmartScreen asks for confirmation the first time: choose "More info", then "Run anyway".
+
+To uninstall, open Windows Settings, Apps, find quickbar, and choose Uninstall.
+
+Maintainers: a release is made by pushing a tag `v<version>` (it must equal the version in `src-tauri/tauri.conf.json`) or by publishing a release in the GitHub web UI (Releases, "Draft a new release", new tag, Publish). CI attaches the installer and the portable exe within about 15 minutes; a release made in the UI keeps its own title and notes.
+
+## Use
+
+| Key | Does |
+| --- | --- |
+| Alt+Space | Show or hide the bar (change it with `hotkey` in `settings.json`) |
+| Up, Down | Move the selection |
+| Enter | Run the selected result |
+| Shift+Enter or Ctrl+Enter | Run its alternate action, such as showing a file in File Explorer |
+| Esc | Clear the text, then hide the bar |
+
+Type `settings` to open `settings.json`, `reload` to re-read it, and `quit` to exit quickbar.
+
+App results show the app's own icon, read in the background and cached in `%LOCALAPPDATA%\dev.quickbar.app\icons\`; an app without a usable icon shows the generic app glyph.
+
+## Tray and settings
+
+quickbar runs from the tray and only one copy runs at a time: starting it again shows the bar. Left-click the tray icon to open the bar; right-click for the menu.
+
+| Menu item | Does |
+| --- | --- |
+| Open quickbar | Shows the bar |
+| Launch at login | Starts quickbar when you sign in to Windows (on by default); the choice is saved in `settings.json` as `launchAtLogin` |
+| Open settings | Opens `settings.json` in your default editor |
+| Quit | Exits quickbar |
+
+The settings file is `%APPDATA%\dev.quickbar.app\settings.json`. If another app already uses the hotkey, quickbar shows a notification and keeps running: change `hotkey` in the file and type `reload` in the bar. On Windows 11 the bar uses the Mica backdrop and on Windows 10 acrylic.
+
+Reloading re-applies only some keys. The rest are read when quickbar starts, so after changing them quit quickbar and start it again.
+
+| Keys | When a change applies |
+| --- | --- |
+| `hotkey`, `maxResults`, `hideOnBlur` | On reload (type `reload` in the bar) |
+| `webSearchName`, `webSearchUrl`, `fileRoots`, `fileExcludes`, `fileMaxEntries`, `clipboardHistorySize` | After a restart of quickbar |
+| `launchAtLogin` | After a restart when edited in the file; the tray menu checkbox applies it at once |
+
+The footer says "Settings reloaded" whenever there was no problem with the file or the hotkey, whichever keys you changed.
 
 ## Develop
 
@@ -19,7 +64,7 @@ npm ci
 npm run tauri dev        # the app with hot reload
 cargo test --workspace   # Rust tests
 npm test                 # UI tests
-npx playwright test      # UI end-to-end tests in a browser, with the backend mocked
+npx playwright test      # UI end-to-end tests in a browser, against the demo backend
 scripts/coverage.sh      # merged coverage report at coverage/lcov.info
 npx tauri build          # Windows installer (run on Windows)
 ```

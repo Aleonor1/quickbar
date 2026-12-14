@@ -11,7 +11,8 @@ use quickbar_core::icons::IconStore;
 use tauri::AppHandle;
 
 /// Starts the icon thread. It loads the saved icons at once; each send then
-/// asks it for the icon work on the apps `provider` lists now.
+/// asks it for the icon work on the apps `provider` lists now. The thread
+/// ends when every sender is gone.
 pub fn start(provider: Arc<AppsProvider>, store: Arc<IconStore>, app: AppHandle) -> Sender<()> {
     let (work, requests) = mpsc::channel();
     #[cfg(windows)]
@@ -29,22 +30,58 @@ fn work_forever(
     requests: &mpsc::Receiver<()>,
 ) {
     use quickbar_core::icons::IconWork;
-    use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
 
-    // SAFETY: called once, first thing on this thread, which ends with the process.
-    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-    if let Err(e) = com.ok() {
-        log::warn!("icons: COM not available, apps keep their glyph: {e}");
-        return;
-    }
+    // Saved icons show even when the shell cannot be asked for new ones.
     if store.load() {
         updated(app);
     }
+    let _com = match Com::init() {
+        Ok(com) => com,
+        Err(e) => {
+            log::warn!("icons: COM not available, only saved icons show: {e}");
+            return;
+        }
+    };
     let mut work = IconWork::new();
     while requests.recv().is_ok() {
         // Requests that queued during a pass are one: the provider holds the latest list.
         while requests.try_recv().is_ok() {}
-        work.run(store, &provider.icon_sources(), icon, || updated(app));
+        let sources = provider.icon_sources();
+        work.run(
+            store,
+            &sources,
+            icon,
+            || updated(app),
+            |line| log::warn!("{line}"),
+        );
+    }
+}
+
+/// COM initialised on this thread, apartment threaded, as the shell's image
+/// factory needs; uninitialised when dropped. Not `Send`, so it drops on the
+/// thread that initialised it.
+#[cfg(windows)]
+struct Com(std::marker::PhantomData<*const ()>);
+
+#[cfg(windows)]
+impl Com {
+    fn init() -> windows::core::Result<Com> {
+        use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
+
+        // SAFETY: no pointer is passed. Every success (S_OK, or S_FALSE when
+        // this thread already had COM) needs one CoUninitialize on this
+        // thread, which the guard's drop makes; a failure gets no guard.
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok()?;
+        Ok(Com(std::marker::PhantomData))
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Com {
+    fn drop(&mut self) {
+        // SAFETY: a `Com` exists only after `CoInitializeEx` succeeded on this
+        // thread, and this is its one matching call.
+        unsafe { windows::Win32::System::Com::CoUninitialize() };
     }
 }
 
@@ -58,25 +95,20 @@ fn updated(app: &AppHandle) {
     }
 }
 
-/// The icon of `source` as PNG bytes; a failure is logged (never the bytes)
-/// and gives `None`, so the app keeps its glyph.
+/// The icon of `source` as PNG bytes, at most 64x64, or why there is none.
+/// The core work decides what to log; it never logs the bytes.
 #[cfg(windows)]
-fn icon(source: &str) -> Option<Vec<u8>> {
-    match bitmap(source).and_then(|(width, height, pixels)| {
-        quickbar_core::icons::png_from_bgra(width, height, &pixels)
-            .ok_or_else(|| "no visible pixels".to_string())
-    }) {
-        Ok(png) => Some(png),
-        Err(e) => {
-            log::warn!("icon of {source}: {e}");
-            None
-        }
-    }
+fn icon(source: &str) -> Result<Vec<u8>, String> {
+    let (width, height, pixels) = bitmap(source)?;
+    quickbar_core::icons::png_from_bgra(width, height, &pixels)
+        .ok_or_else(|| "no visible pixels".to_string())
 }
 
-/// The shell's 64x64 icon of `source` (a file path or a `shell:AppsFolder\`
-/// name) as width, height, and 32-bit premultiplied BGRA rows, top down. COM
-/// must be initialised on the calling thread.
+/// The shell's icon of `source` (a file path or a `shell:AppsFolder\` name)
+/// as width, height, and 32-bit premultiplied BGRA rows, top down. Asked at
+/// 64x64; `SIIGBF_BIGGERSIZEOK` lets the shell hand back a larger image
+/// instead of stretching a small one, and the core scales it down. COM must be
+/// initialised on the calling thread.
 #[cfg(windows)]
 fn bitmap(source: &str) -> Result<(u32, u32, Vec<u8>), String> {
     use windows::core::HSTRING;
@@ -163,31 +195,44 @@ fn read_bitmap(
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
-
-    fn com() {
-        use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
-        // SAFETY: once per test thread; S_FALSE (already initialised) is fine.
-        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-    }
+    use quickbar_core::icons::{file_name, IconWork};
+    use std::io::Write;
 
     #[test]
     fn reads_the_icon_of_notepad_as_a_png_with_visible_pixels() {
-        com();
+        let _com = Com::init().unwrap();
         let root = std::env::var("SystemRoot").unwrap();
         let notepad = format!("{root}\\System32\\notepad.exe");
         let (width, height, pixels) = bitmap(&notepad).unwrap();
         assert!(width >= 32 && height >= 32, "{width}x{height}");
         assert!(pixels.chunks_exact(4).any(|p| p[3] > 0));
-        let png = icon(&notepad).unwrap();
+        // What the icon work stores: the PNG it saves in the cache folder.
+        let dir = std::env::temp_dir().join(format!("quickbar-icons-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = IconStore::new(Some(dir.clone()));
+        let failed = |line: &str| panic!("{line}");
+        let sources = std::slice::from_ref(&notepad);
+        IconWork::new().run(&store, sources, icon, || {}, failed);
+        let png = std::fs::read(dir.join(file_name(&notepad))).unwrap();
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
         // The IHDR chunk: width and height, big-endian, after the signature.
         let size = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
-        assert_eq!((size(16), size(20)), (width, height));
+        let (stored_width, stored_height) = (size(16), size(20));
+        // Written to stderr directly, past the test harness's capture, so the
+        // CI log shows both sizes.
+        let _ = writeln!(
+            std::io::stderr(),
+            "notepad icon: the shell returned {width}x{height}, stored {stored_width}x{stored_height}"
+        );
+        assert!(stored_width <= 64 && stored_height <= 64);
+        assert!(stored_width >= 32 && stored_height >= 32);
+        assert!(store.get(&notepad).is_some());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_source_that_does_not_exist_gives_no_icon() {
-        com();
-        assert_eq!(icon("C:\\quickbar-no-such-folder\\No such app.lnk"), None);
+        let _com = Com::init().unwrap();
+        assert!(icon("C:\\quickbar-no-such-folder\\No such app.lnk").is_err());
     }
 }

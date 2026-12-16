@@ -110,6 +110,10 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
     }
   }
 
+  // The shell sizes the window after each render, and a short window scrolls the list differently: once it
+  // has its height, the selected option and its group header are brought into view again (QB-23).
+  window.addEventListener("resize", () => select(selected));
+
   function row(item: ResultItem, index: number) {
     const li = element("li", "row");
     li.id = `result-${index}`;

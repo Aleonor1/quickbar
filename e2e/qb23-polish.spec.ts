@@ -115,3 +115,44 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
   }
 }
+
+// The real window is sized to its content, so the viewport follows each height the UI requests
+// (150 to 486 px) a moment after the render. The empty bar's first row must still show its header.
+test.describe("a window that follows the requested height", () => {
+  test.use({ viewport: { width: 720, height: 486 } });
+
+  const follow = async (page: Page) => {
+    await page.waitForTimeout(150);
+    const height = (await calls(page, "resize")).at(-1)![0] as number;
+    await page.setViewportSize({ width: 720, height });
+    await page.waitForTimeout(150);
+  };
+
+  const topOfList = (page: Page) =>
+    page.evaluate(() => {
+      const list = document.querySelector<HTMLElement>('[role="listbox"]')!;
+      const header = document.querySelector(".group-header")!.getBoundingClientRect();
+      const box = list.getBoundingClientRect();
+      return { scrollTop: list.scrollTop, headerShown: header.top >= box.top && header.bottom <= box.bottom };
+    });
+
+  for (const flow of ["Escape from a one-row query", "the next show after Enter on a one-row query"]) {
+    test(`QB-23: the Clipboard header is shown after ${flow}`, async ({ page }) => {
+      const search = await openWithRecent(page, NINE);
+      await follow(page);
+      await search.fill("zzqqxx");
+      await follow(page);
+      if (flow.startsWith("Escape")) {
+        await search.press("Escape");
+      } else {
+        await search.press("Enter");
+        await expect.poll(() => calls(page, "hide")).toHaveLength(NINE.length + 1);
+        await page.evaluate(() => window.__quickbarDemo!.emit("shown"));
+      }
+      await follow(page);
+      await expect(page.getByRole("option")).toHaveCount(9);
+      await expect(page.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+      expect(await topOfList(page)).toEqual({ scrollTop: 0, headerShown: true });
+    });
+  }
+});

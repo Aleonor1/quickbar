@@ -639,6 +639,16 @@ describe("empty bar groups (QB-18)", () => {
     expect(scroll.mock.contexts).toEqual([clipboardHeader, ui.rows()[0]]);
   });
 
+  it("scrolls the selected option into view again when the window is resized (QB-23)", async () => {
+    const ui = await mount({ "": [...clips, ...recent] });
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    const [clipboardHeader] = [...ui.root.querySelectorAll(".group-header")];
+    scroll.mockClear();
+    window.dispatchEvent(new Event("resize"));
+    expect(scroll.mock.contexts).toEqual([clipboardHeader, ui.rows()[0]]);
+    expect(ui.selected()).toBe(0);
+  });
+
   it("scrolls the option only when the list has no groups", async () => {
     const ui = await mount({ "": recent });
     const scroll = vi.mocked(Element.prototype.scrollIntoView);

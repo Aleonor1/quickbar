@@ -28,16 +28,22 @@ pub fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
-/// Starts the background indexer: build, publish, then watch and apply.
-pub fn start(provider: Arc<FileProvider>, settings: &Settings, app: AppHandle) {
-    let roots = resolve_roots(
+/// The folders the own index covers: the configured roots, else Desktop,
+/// Documents and Downloads.
+pub fn roots(settings: &Settings) -> Vec<PathBuf> {
+    resolve_roots(
         &settings.file_roots,
         [
             dirs::desktop_dir(),
             dirs::document_dir(),
             dirs::download_dir(),
         ],
-    );
+    )
+}
+
+/// Starts the background indexer: build, publish, then watch and apply.
+pub fn start(provider: Arc<FileProvider>, settings: &Settings, app: AppHandle) {
+    let roots = roots(settings);
     let excludes = settings.file_excludes.clone();
     let max_entries = settings.file_max_entries;
     thread::spawn(move || {

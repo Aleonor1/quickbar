@@ -45,12 +45,13 @@ struct State {
 }
 
 /// Tie-break order between providers; any other provider comes after these.
-const PROVIDER_PRIORITY: [&str; 6] = [
+const PROVIDER_PRIORITY: [&str; 7] = [
     "apps",
     "windows",
     "commands",
     "system",
     "files",
+    "everything",
     "clipboard",
 ];
 

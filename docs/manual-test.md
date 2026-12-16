@@ -218,3 +218,23 @@ Needs the installed build (`quickbar-setup.exe`) unless a row says otherwise. Ro
 | 9 | Read the log after rows 1 to 8. | Update lines name versions, the GitHub addresses, and errors only: no file contents, clipboard text, or search text. |
 | 10 | Run a development build (`npm run tauri dev`) and run the command. | The footer says "Updates are off in development builds." and the log has no "update check" line. |
 | 11 | Hold Alt+Space in another program and start quickbar (QB-7 row 14). | The hotkey balloon still has the warning icon. |
+
+## QB-21 Everything
+
+Install Everything 1.4 from voidtools (free) with the "Everything Service" option and keep it running. Before row 1, create `D:\Proiecte\buget-2026.xlsx` (no D: drive: use `C:\Proiecte`, any folder outside Desktop, Documents, and Downloads) and `Documents\raport-qb21.docx`, and keep `useEverything` at its default (`true`).
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Press Alt+Space and type `buget-2026`. | Within about a second `buget-2026.xlsx` is listed with the subtitle `D:\Proiecte`, among the other results by how well it matches. |
+| 2 | Press Enter. | The bar hides and the file opens in its app. |
+| 3 | Show the bar, type `buget-2026`, press Shift+Enter. | File Explorer opens `D:\Proiecte` with the file selected. |
+| 4 | Type `raport-qb21`. | `raport-qb21.docx` is listed once, with the subtitle `~\Documents`, not twice. |
+| 5 | Type `notepad.exe`, then the name of a file inside a `node_modules` folder on another drive, if you have one. | No file row from `C:\Windows` or from a `node_modules` folder (the Notepad app may still be listed). |
+| 6 | Quit Everything (tray icon, Exit). Show the bar and type `buget-2026`, then `raport-qb21`. | `buget-2026.xlsx` is not listed and no error is shown; `raport-qb21.docx` is still listed. The log has one line "Everything not available: " and a reason. |
+| 7 | Start Everything again, wait 10 seconds, show the bar and type `buget 2026`. | Within about a second the file is listed again, without restarting quickbar. The log has "Everything available". |
+| 8 | Set `"useEverything": false`, quit and start quickbar, type `buget-2026`. | The file is not listed, and the log has no Everything line since the start. Set it back to `true` and restart quickbar. |
+| 9 | Open Everything's window and its search history (the arrow at the right of its search box, or Tools, Options, History). | quickbar's queries are not in the history. If they are, note it so the README can say so. |
+| 10 | Start Everything as administrator without its service (Tools, Options, uncheck "Everything Service", then run it elevated), and type `buget-2026` in quickbar. | Only own-index files are listed, with no error; the log has "Everything not available: " once. Turn the service back on afterwards. |
+| 11 | Read the log after rows 1 to 10. | The Everything lines are only "Everything available" and "Everything not available: <reason>": no query text and no path. Typing and showing the bar feel as instant as before. |
+| 12 | Type `buget-2026`. Save a new file `D:\Proiecte\buget-2026-nou.xlsx`, wait 10 seconds, type `buget-2026` again. Delete that file, wait 10 seconds, type `buget-2026` again. | Within about a second of the second search the new file is listed, and within about a second of the third it is gone. |
+| 13 | Type `desktop`, then `pagefile`, then `ssh`, then `id_rsa` (with a key in `~\.ssh`). | No `desktop.ini`, `pagefile.sys`, `.ssh` or `.ssh\id_rsa` row (Everything finds them; quickbar leaves hidden, system and dot-named items out, and everything inside a dot-named folder, as its own index does). |

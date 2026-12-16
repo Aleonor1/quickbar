@@ -1,6 +1,6 @@
 //! The search engine: asks every provider, ranks, remembers what ran.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::Path;
 use std::sync::Mutex;
@@ -45,7 +45,15 @@ struct State {
 }
 
 /// Tie-break order between providers; any other provider comes after these.
-const PROVIDER_PRIORITY: [&str; 5] = ["apps", "commands", "system", "files", "clipboard"];
+const PROVIDER_PRIORITY: [&str; 7] = [
+    "apps",
+    "windows",
+    "commands",
+    "system",
+    "files",
+    "everything",
+    "clipboard",
+];
 
 impl Engine {
     pub fn new(settings: Settings) -> Self {
@@ -87,8 +95,8 @@ impl Engine {
         usage.save(path)
     }
 
-    /// The ranked results for `text`; for an empty query, the most-used
-    /// items ("recent").
+    /// The ranked results for `text`; for an empty query, what the providers
+    /// list on the empty bar, then the most-used items ("recent").
     pub fn search(&self, text: &str) -> Vec<ResultItem> {
         let query = Query::new(text);
         let seq = {
@@ -97,7 +105,7 @@ impl Engine {
             state.started
         };
         let found = if query.is_empty() {
-            self.recent()
+            self.empty_bar()
         } else {
             self.ranked(&query)
         };
@@ -148,6 +156,12 @@ impl Engine {
             != Action::Internal {
                 command: InternalCommand::ReloadSettings,
             };
+        // So does the update check, to show its answer (QB-22).
+        let hide = hide
+            && action
+                != Action::Internal {
+                    command: InternalCommand::CheckForUpdates,
+                };
         Outcome::Run { action, hide }
     }
 
@@ -185,6 +199,7 @@ impl Engine {
                     .cmp(&a.pinned)
                     .then(picks_b.cmp(picks_a))
                     .then(b.matched.tier.cmp(&a.matched.tier))
+                    .then(b.boost.cmp(&a.boost))
                     .then(weight_b.total_cmp(weight_a))
                     .then(b.matched.score.cmp(&a.matched.score))
                     .then(priority_a.cmp(priority_b))
@@ -201,10 +216,23 @@ impl Engine {
             .collect()
     }
 
+    /// Every provider's empty-bar candidates in registration order, then the
+    /// recent items not listed already.
+    fn empty_bar(&self) -> Vec<Candidate> {
+        let mut found = Vec::new();
+        for provider in &self.providers {
+            provider.empty(&mut found);
+        }
+        let listed: HashSet<String> = found.iter().map(|c| c.item.id.clone()).collect();
+        found.extend(self.recent(&listed));
+        found
+    }
+
     /// The most-used items a typed query picked, each found again by its id
     /// and that query without a search; ids no provider has any more are
-    /// skipped (and kept in usage: a Store app can come back).
-    fn recent(&self) -> Vec<Candidate> {
+    /// skipped (and kept in usage: a Store app can come back), and so are the
+    /// `listed` ids.
+    fn recent(&self, listed: &HashSet<String>) -> Vec<Candidate> {
         let (wanted, max) = {
             let state = self.state.lock().unwrap();
             let usage = &state.usage;
@@ -220,6 +248,9 @@ impl Engine {
             if recent.len() == max {
                 break;
             }
+            if listed.contains(&id) {
+                continue;
+            }
             recent.extend(self.providers.iter().find_map(|p| p.lookup(&id, &query)));
         }
         recent
@@ -229,13 +260,19 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::apps::AppsProvider;
+    use crate::calc::CalcProvider;
     use crate::clipboard::ClipboardProvider;
     use crate::commands::CommandsProvider;
+    use crate::everything::EverythingProvider;
+    use crate::files::{FileEntry, FileProvider};
     use crate::item::Kind;
     use crate::matcher::{score, Match, Target, Tier};
     use crate::provider::tests::item;
+    use crate::system::SystemProvider;
     use crate::tests::temp_dir;
     use crate::web::WebProvider;
+    use crate::windows::{WindowFacts, WindowsProvider};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{mpsc, Arc};
     use std::thread;
@@ -440,6 +477,61 @@ mod tests {
             )],
         );
         assert_eq!(ids(&engine.search("x")), ["calc", "a:exact", "web:search"]);
+    }
+
+    #[test]
+    fn a_boosted_candidate_ranks_first_in_its_tier_and_learned_picks_still_win() {
+        let boosted = |id: &str, tier: Tier| Candidate {
+            boost: true,
+            ..cand(id, tier, 1)
+        };
+        let engine = engine(
+            8,
+            vec![
+                fixed(
+                    "apps",
+                    vec![
+                        cand("a:used", Tier::Exact, 99),
+                        cand("a:prefix", Tier::Prefix, 99),
+                    ],
+                ),
+                fixed(
+                    "windows",
+                    vec![
+                        boosted("w:exact", Tier::Exact),
+                        boosted("w:sub", Tier::Substring),
+                    ],
+                ),
+            ],
+        );
+        // Used before, for another query: a weight, but no pick for "x".
+        let mut usage = Usage::default();
+        usage.record("a:used", "other", 10);
+        engine.set_usage(usage);
+        assert_eq!(
+            ids(&engine.search("x")),
+            ["w:exact", "a:used", "a:prefix", "w:sub"]
+        );
+        // Picked for this query: the pick outranks the boost.
+        engine.search("x");
+        assert!(matches!(run(&engine, "a:used", 20), Outcome::Run { .. }));
+        assert_eq!(
+            ids(&engine.search("x")),
+            ["a:used", "w:exact", "a:prefix", "w:sub"]
+        );
+    }
+
+    #[test]
+    fn windows_break_a_tie_after_apps_and_before_commands() {
+        let providers = ["commands", "windows", "apps"]
+            .into_iter()
+            .map(|p| fixed(p, vec![cand(&format!("{p}:x"), Tier::Prefix, 1)]))
+            .collect();
+        let engine = engine(8, providers);
+        assert_eq!(
+            ids(&engine.search("x")),
+            ["apps:x", "windows:x", "commands:x"]
+        );
     }
 
     #[test]
@@ -650,6 +742,140 @@ mod tests {
         );
     }
 
+    /// Lists its candidates on the empty bar and finds them by id; a typed
+    /// query finds nothing.
+    struct Bar {
+        id: &'static str,
+        listed: Vec<Candidate>,
+    }
+
+    impl Provider for Bar {
+        fn id(&self) -> &'static str {
+            self.id
+        }
+
+        fn search(&self, _query: &Query, _out: &mut Vec<Candidate>) {}
+
+        fn lookup(&self, id: &str, _query: &str) -> Option<Candidate> {
+            self.listed.iter().find(|c| c.item.id == id).cloned()
+        }
+
+        fn empty(&self, out: &mut Vec<Candidate>) {
+            out.extend(self.listed.iter().cloned());
+        }
+    }
+
+    fn bar(id: &'static str, ids: &[&str]) -> Box<dyn Provider> {
+        let listed = ids.iter().map(|id| cand(id, Tier::Exact, 0)).collect();
+        Box::new(Bar { id, listed })
+    }
+
+    // QB-18 criterion 1.
+    #[test]
+    fn an_empty_query_lists_the_empty_bar_candidates_in_registration_order_then_the_recent_items() {
+        let apps = ["app:A", "app:B", "app:C"].map(|id| cand(id, Tier::Exact, 0));
+        let engine = engine(
+            8,
+            vec![
+                bar("clipboard", &["clip:1", "clip:2"]),
+                Box::new(Titles(apps.to_vec())),
+                // Registered last with the first priority: still listed last.
+                bar("apps", &["late:1"]),
+            ],
+        );
+        assert_eq!(ids(&engine.search("")), ["clip:1", "clip:2", "late:1"]);
+
+        // Three recent ids, and the first listed id used most of all.
+        let mut usage = Usage::default();
+        for (uses, id) in [(5, "clip:1"), (3, "app:A"), (2, "app:B"), (1, "app:C")] {
+            for _ in 0..uses {
+                usage.record(id, "q", 100);
+            }
+        }
+        engine.set_usage(usage);
+        let empty_bar = ["clip:1", "clip:2", "late:1", "app:A", "app:B", "app:C"];
+        assert_eq!(ids(&engine.search("")), empty_bar);
+        // Each of them runs like any result.
+        assert_eq!(
+            run(&engine, "clip:2", 200),
+            Outcome::Run {
+                action: open("clip:2"),
+                hide: true
+            }
+        );
+
+        // A typed query lists none of the empty bar.
+        assert_eq!(ids(&engine.search("app")), ["app:A", "app:B", "app:C"]);
+
+        // The recent part keeps its limit, and a listed id takes none of it.
+        engine.set_settings(Settings {
+            max_results: 2,
+            ..Settings::default()
+        });
+        assert_eq!(ids(&engine.search("")), empty_bar[..5]);
+    }
+
+    // QB-18 journey J9 in the core, with the providers EPIC-2 added: registered
+    // in the order `src-tauri/src/providers.rs` registers them (the clipboard
+    // provider comes from `platform/clipboard.rs`). Only the clipboard lists on
+    // the empty bar, above the recent items; a window has no row there.
+    #[test]
+    fn the_providers_the_shell_registers_list_the_copies_first_on_the_empty_bar() {
+        let settings = Settings::default();
+        let mut engine = Engine::new(settings.clone());
+        engine.add_provider(Box::new(CommandsProvider::new()));
+        engine.add_provider(Box::new(SystemProvider::new()));
+        let web = WebProvider::new(&settings.web_search_name, &settings.web_search_url);
+        engine.add_provider(Box::new(web));
+        let clipboard = ClipboardProvider::new(settings.clipboard_history_size, Box::new(|| 1))
+            .on_empty_bar(settings.clipboard_on_empty_bar);
+        let clipboard = Arc::new(clipboard);
+        engine.add_provider(Box::new(Arc::clone(&clipboard)));
+        engine.add_provider(Box::new(Arc::new(AppsProvider::new())));
+        let windows = WindowsProvider::new(1);
+        windows.publish(vec![WindowFacts {
+            handle: 0x1A2B,
+            title: "Book1 - Excel".into(),
+            class_name: "XLMAIN".into(),
+            exe_path: "C:\\Office\\EXCEL.EXE".into(),
+            pid: 4242,
+            visible: true,
+            ..WindowFacts::default()
+        }]);
+        engine.add_provider(Box::new(Arc::new(windows)));
+        let files = FileProvider::new(Box::new(|| 1), None);
+        engine.add_provider(Box::new(Arc::new(files)));
+        let everything = Arc::new(EverythingProvider::new(Vec::new(), Box::new(|| 1), None));
+        let seen = FileEntry {
+            path: Path::new("/d/budget.xlsx").to_path_buf(),
+            name: "budget.xlsx".into(),
+            is_dir: false,
+            modified: 0,
+        };
+        everything.publish("budget", vec![seen]);
+        engine.add_provider(Box::new(Arc::clone(&everything)));
+        engine.add_provider(Box::new(CalcProvider));
+        assert!(engine.search("").is_empty());
+
+        engine.search("quit");
+        assert!(matches!(run(&engine, "cmd:quit", 10), Outcome::Run { .. }));
+        for text in ["alpha", "beta"] {
+            clipboard.push(text);
+        }
+        let titles: Vec<String> = engine.search("").into_iter().map(|i| i.title).collect();
+        assert_eq!(titles, ["beta", "alpha", "Quit quickbar"]);
+
+        // A file Everything answered with is a recent item once it was run.
+        engine.search("budget");
+        assert!(matches!(
+            run(&engine, "file:/d/budget.xlsx", 11),
+            Outcome::Run { .. }
+        ));
+        let titles: Vec<String> = engine.search("").into_iter().map(|i| i.title).collect();
+        assert_eq!(titles, ["beta", "alpha", "budget.xlsx", "Quit quickbar"]);
+        assert!(!titles.iter().any(|title| title.contains("Book1")));
+    }
+
     #[test]
     fn a_confirm_candidate_asks_first_and_runs_on_a_second_execute_within_5_seconds() {
         let restart = Candidate {
@@ -856,6 +1082,22 @@ mod tests {
             Outcome::Run {
                 action: Action::Internal {
                     command: InternalCommand::ReloadSettings
+                },
+                hide: false
+            }
+        );
+    }
+
+    #[test]
+    fn check_for_updates_keeps_the_window_open() {
+        let mut engine = Engine::new(Settings::default());
+        engine.add_provider(Box::new(CommandsProvider::new()));
+        engine.search("update");
+        assert_eq!(
+            run(&engine, "cmd:update", 1),
+            Outcome::Run {
+                action: Action::Internal {
+                    command: InternalCommand::CheckForUpdates
                 },
                 hide: false
             }

@@ -10,6 +10,8 @@ export const CONFIRM_PAUSE_MS = 600;
 export const INPUT_HEIGHT = 56;
 export const ROW_HEIGHT = 48;
 export const FOOTER_HEIGHT = 28;
+/** A group header on the empty bar (QB-18). */
+export const HEADER_HEIGHT = 24;
 const MAX_ROWS = 8;
 /** The panel's 1 px border and the 8 px margin that leaves room for its shadow. */
 export const PANEL_CHROME = 2 * 1 + 2 * 8;
@@ -23,6 +25,7 @@ const GLYPHS: Record<Kind, string> = {
   system: "S",
   clipboard: "C",
   command: ">",
+  window: "T",
 };
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = "") {
@@ -73,6 +76,7 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
   root.replaceChildren(panel);
 
   let results: ResultItem[] = [];
+  let options: HTMLElement[] = [];
   let shownQuery: string | null = null;
   let selected = 0;
   let latest = 0;
@@ -91,15 +95,24 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
 
   function select(index: number) {
     selected = index;
-    [...list.children].forEach((row, i) => row.setAttribute("aria-selected", String(i === index)));
-    const row = list.children[index];
+    options.forEach((row, i) => row.setAttribute("aria-selected", String(i === index)));
+    const row = options[index];
     if (row) {
       input.setAttribute("aria-activedescendant", row.id);
+      // The first option of a group brings its header into view too (QB-23), so index 0 shows the list's top.
+      const members = row.parentElement;
+      if (members?.getAttribute("role") === "group" && row.previousElementSibling === null) {
+        members.previousElementSibling?.scrollIntoView({ block: "nearest" });
+      }
       row.scrollIntoView({ block: "nearest" });
     } else {
       input.removeAttribute("aria-activedescendant");
     }
   }
+
+  // The shell sizes the window after each render, and a short window scrolls the list differently: once it
+  // has its height, the selected option and its group header are brought into view again (QB-23).
+  window.addEventListener("resize", () => select(selected));
 
   function row(item: ResultItem, index: number) {
     const li = element("li", "row");
@@ -113,17 +126,47 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
     return li;
   }
 
+  /** A named group of `rows` under a header that is no option. */
+  function group(name: string, rows: HTMLElement[]) {
+    const header = element("div", "group-header", name);
+    // The group's own name says it; the header only shows it.
+    header.setAttribute("aria-hidden", "true");
+    const members = element("ul", "group-rows");
+    members.setAttribute("role", "group");
+    members.setAttribute("aria-label", name);
+    members.append(...rows);
+    const li = element("li", "group");
+    li.setAttribute("role", "none");
+    li.append(header, members);
+    return li;
+  }
+
+  /** How many leading results form the Clipboard group: on the empty bar only, and only when Recent has rows too. */
+  function clipGroupSize() {
+    if (shownQuery?.trim() !== "") return 0;
+    const clips = results.findIndex((r) => r.kind !== "clipboard");
+    return clips > 0 ? clips : 0;
+  }
+
   /** Shows `results`, selecting `keepId` when it is still there, else row 0. */
   function render(keepId?: string) {
-    list.replaceChildren(...results.map(row));
+    options = results.map(row);
+    const clips = clipGroupSize();
+    const headers = clips ? 2 : 0;
+    list.replaceChildren(
+      ...(clips ? [group("Clipboard", options.slice(0, clips)), group("Recent", options.slice(clips))] : options),
+    );
     // An empty listbox is invalid ARIA, so it is hidden while empty.
     list.hidden = results.length === 0;
     input.setAttribute("aria-expanded", String(results.length > 0));
     empty.hidden = results.length > 0;
     empty.textContent = results.length ? "" : input.value.trim() ? NO_RESULTS : HINT;
     select(Math.max(keepId === undefined ? -1 : results.findIndex((r) => r.id === keepId), 0));
-    const rows = results.length ? Math.min(results.length, MAX_ROWS) : 1;
-    void backend.resize(PANEL_CHROME + INPUT_HEIGHT + rows * ROW_HEIGHT + FOOTER_HEIGHT);
+    // The list scrolls past eight rows, headers included.
+    const listHeight = results.length
+      ? Math.min(results.length * ROW_HEIGHT + headers * HEADER_HEIGHT, MAX_ROWS * ROW_HEIGHT)
+      : ROW_HEIGHT;
+    void backend.resize(PANEL_CHROME + INPUT_HEIGHT + listHeight + FOOTER_HEIGHT);
   }
 
   async function search() {

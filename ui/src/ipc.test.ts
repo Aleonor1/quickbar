@@ -5,9 +5,24 @@ const listen = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: (...args: unknown[]) => listen(...args) }));
 
-import { chooseBackend, createDemoBackend, DEMO_CLEAR, DEMO_CLIPS, DEMO_ENTRIES, tauriBackend, type Kind } from "./ipc";
+import {
+  chooseBackend,
+  createDemoBackend,
+  DEMO_CLEAR,
+  DEMO_CLIPS,
+  DEMO_ENTRIES,
+  DEMO_UPDATE,
+  tauriBackend,
+  type Kind,
+} from "./ipc";
 
-const KINDS: Kind[] = ["app", "file", "folder", "calculator", "web", "system", "clipboard", "command"];
+const KINDS: Kind[] = ["app", "file", "folder", "calculator", "web", "system", "clipboard", "command", "window"];
+/** What the demo's empty bar lists before anything ran: the sample copies, newest first. */
+const CLIP_ITEMS = DEMO_CLIPS.map((entry) => entry.item);
+
+function clipEntry(id: string) {
+  return { item: { id, title: id, subtitle: `${id.length} characters · copied 3 d ago`, kind: "clipboard" as const, icon: null } };
+}
 
 afterEach(() => {
   delete window.__TAURI_INTERNALS__;
@@ -21,6 +36,18 @@ describe("chooseBackend", () => {
     const backend = chooseBackend();
     expect(backend).not.toBe(tauriBackend);
     expect(window.__quickbarDemo).toBeDefined();
+  });
+
+  it("starts the demo with no clipboard copies when the page URL says clips=none (QB-23)", async () => {
+    window.history.replaceState(null, "", "/?clips=none");
+    try {
+      const backend = chooseBackend();
+      expect(await backend.search("")).toEqual([]);
+      expect(await backend.search("clip")).toHaveLength(1);
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+    expect(await chooseBackend().search("")).toEqual(CLIP_ITEMS);
   });
 
   it("uses the Tauri backend inside the app", () => {
@@ -77,10 +104,19 @@ describe("demo backend", () => {
     expect(withIcon.map((entry) => entry.item.id)).toEqual(["app:code", "app:chrome"]);
     for (const entry of withIcon) expect(entry.item.icon).toMatch(/^data:image\/svg\+xml,%3Csvg%20/);
     expect(apps.find((entry) => entry.item.id === "app:broken")!.item.icon).toBeNull();
-    const others = [...DEMO_ENTRIES, ...DEMO_CLIPS, DEMO_CLEAR].filter((entry) => entry.item.kind !== "app");
+    const others = [...DEMO_ENTRIES, ...DEMO_CLIPS, DEMO_CLEAR].filter(
+      (entry) => entry.item.kind !== "app" && entry.item.kind !== "window",
+    );
     expect(others.every((entry) => entry.item.icon === null)).toBe(true);
     const backend = createDemoBackend(now);
     expect((await backend.search("visual"))[0]).toEqual(withIcon[0].item);
+  });
+
+  it("gives the sample Excel and Chrome windows their program's icon and Paint's window none", () => {
+    const icon = (id: string) => DEMO_ENTRIES.find((entry) => entry.item.id === id)!.item.icon;
+    expect(icon("win:1a2b")).toMatch(/^data:image\/svg\+xml,%3Csvg%20/);
+    expect(icon("win:3c4d")).toBe(icon("app:chrome"));
+    expect(icon("win:5e6f")).toBeNull();
   });
 
   it("finds sample items by every query word, ignoring case and diacritics", async () => {
@@ -102,23 +138,45 @@ describe("demo backend", () => {
       icon: null,
     });
     expect((await backend.search("restart")).map((item) => item.id)).toEqual(["sys:restart", "web:search"]);
-    expect(await backend.search("")).toEqual([]);
-    expect(await backend.search("   ")).toEqual([]);
+    expect(await backend.search("")).toEqual(CLIP_ITEMS);
+    expect(await backend.search("   ")).toEqual(CLIP_ITEMS);
   });
 
   it("runs the web fallback at once and does not list it as recent", async () => {
     const backend = createDemoBackend(now);
     expect(await backend.execute("web:search", false)).toEqual({ status: "done", message: null, keepOpen: false });
-    expect(await backend.search("")).toEqual([]);
+    expect(await backend.search("")).toEqual(CLIP_ITEMS);
   });
 
   it("lists executed items as recent for an empty query, newest first", async () => {
     const backend = createDemoBackend(now);
-    expect(await backend.search("")).toEqual([]);
+    expect(await backend.search("")).toEqual(CLIP_ITEMS);
     await backend.execute("app:chrome", false);
     await backend.execute("cmd:quit", false);
     await backend.execute("app:chrome", false);
-    expect((await backend.search("  ")).map((item) => item.id)).toEqual(["app:chrome", "cmd:quit"]);
+    expect((await backend.search("  ")).slice(CLIP_ITEMS.length).map((item) => item.id)).toEqual(["app:chrome", "cmd:quit"]);
+  });
+
+  // QB-18: the empty bar, as the core lists it.
+  it("lists the newest sample copies, at most 10, then the recent entries on the empty bar", async () => {
+    const backend = createDemoBackend(now);
+    expect(CLIP_ITEMS.map((item) => item.id)).toEqual(["clip:invoice", "clip:ssh", "clip:address"]);
+    await backend.execute("cmd:quit", false);
+    expect((await backend.search("")).map((item) => item.id)).toEqual([...CLIP_ITEMS.map((item) => item.id), "cmd:quit"]);
+    // Executing a listed copy copies and hides, and is not learned.
+    expect(await backend.execute("clip:ssh", false)).toEqual({ status: "done", message: null, keepOpen: false });
+    expect((await backend.search("")).map((item) => item.id)).toEqual([...CLIP_ITEMS.map((item) => item.id), "cmd:quit"]);
+
+    const extra = Array.from({ length: 9 }, (_, i) => clipEntry(`clip:extra${i}`));
+    DEMO_CLIPS.push(...extra);
+    try {
+      const many = createDemoBackend(now);
+      const listed = (await many.search("")).map((item) => item.id);
+      expect(listed).toEqual(DEMO_CLIPS.slice(0, 10).map((entry) => entry.item.id));
+    } finally {
+      DEMO_CLIPS.splice(-extra.length);
+    }
+    expect(DEMO_CLIPS).toHaveLength(3);
   });
 
   it("lists the clipboard samples, newest first, only for a clip query", async () => {
@@ -145,7 +203,7 @@ describe("demo backend", () => {
   it("copies a clipboard sample without learning it", async () => {
     const backend = createDemoBackend(now);
     expect(await backend.execute("clip:invoice", false)).toEqual({ status: "done", message: null, keepOpen: false });
-    expect(await backend.search("")).toEqual([]);
+    expect(await backend.search("")).toEqual(CLIP_ITEMS);
   });
 
   it("lists Clear clipboard history for a clear clipboard query and empties this backend's samples", async () => {
@@ -163,6 +221,34 @@ describe("demo backend", () => {
     expect((await backend.search("clip")).map((item) => item.id)).toEqual(["web:search"]);
     expect((await other.search("clip")).length).toBe(DEMO_CLIPS.length + 1);
     expect((await backend.search("")).map((item) => item.id)).toEqual(["cmd:clear-clipboard"]);
+  });
+
+  it("lists Check for quickbar updates for update and check queries, and answers it in the footer with the bar open", async () => {
+    const backend = createDemoBackend(now);
+    const emptyBar = async () => (await backend.search("")).map((item) => item.id);
+    // The row is not an empty-bar entry of its own.
+    expect(await emptyBar()).not.toContain("cmd:update");
+    expect(DEMO_UPDATE.item).toEqual({
+      id: "cmd:update",
+      title: "Check for quickbar updates",
+      subtitle: "quickbar 0.3.0",
+      kind: "command",
+      icon: null,
+    });
+    for (const query of ["update", "Updates", "check for", "Check for quickbar updates"]) {
+      expect((await backend.search(query)).slice(0, -1)).toEqual([DEMO_UPDATE.item]);
+    }
+    // Other queries keep their results, as the clear command does, and only whole words match.
+    for (const query of ["quickbar", "o", "chrome", "checkbook", "updated", "checking"]) {
+      expect((await backend.search(query)).map((item) => item.id)).not.toContain("cmd:update");
+    }
+    expect(await backend.execute("cmd:update", false)).toEqual({
+      status: "done",
+      message: "quickbar 0.3.0 is up to date.",
+      keepOpen: true,
+    });
+    // Once run, it is a recent entry: the only one, after the copies.
+    expect((await emptyBar()).filter((id) => !id.startsWith("clip:"))).toEqual(["cmd:update"]);
   });
 
   it("asks for confirmation and runs on a second execute within 5 seconds", async () => {
@@ -187,6 +273,28 @@ describe("demo backend", () => {
     expect(await backend.execute("sys:restart", false)).toEqual(ask);
     await backend.search(" restart ");
     expect(await backend.execute("sys:restart", false)).toEqual({ status: "done", message: null, keepOpen: false });
+  });
+
+  it("lists the open Excel window above the Excel app, as the core's boost ranks it", async () => {
+    const backend = createDemoBackend(now);
+    const rows = async (query: string) => (await backend.search(query)).map((r) => [r.id, r.title, r.subtitle, r.kind]);
+    expect(await rows("excel")).toEqual([
+      ["win:1a2b", "Book1 - Excel", "Window · EXCEL.EXE", "window"],
+      ["app:excel", "Excel", "Application", "app"],
+      ["web:search", 'Search Google for "excel"', "www.google.com", "web"],
+    ]);
+    expect((await rows("pull requests"))[0]).toEqual(["win:3c4d", "Pull requests · GitHub", "Window · chrome.exe", "window"]);
+  });
+
+  it("switches to a window without listing it as recent, and a closed sample window says so", async () => {
+    const backend = createDemoBackend(now);
+    expect(await backend.execute("win:1a2b", false)).toEqual({ status: "done", message: null, keepOpen: false });
+    expect((await backend.search("")).filter((item) => item.id.startsWith("win:"))).toEqual([]);
+    expect(await backend.execute("win:5e6f", false)).toEqual({
+      status: "error",
+      message: "That window is closed. Search again.",
+      keepOpen: true,
+    });
   });
 
   it("reports errors and unknown ids", async () => {

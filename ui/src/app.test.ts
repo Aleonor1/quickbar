@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CONFIRM_PAUSE_MS, FOOTER_HEIGHT, HINT, INPUT_HEIGHT, mountApp, PANEL_CHROME, ROW_HEIGHT } from "./app";
+import {
+  CONFIRM_PAUSE_MS,
+  FOOTER_HEIGHT,
+  HEADER_HEIGHT,
+  HINT,
+  INPUT_HEIGHT,
+  mountApp,
+  PANEL_CHROME,
+  ROW_HEIGHT,
+} from "./app";
 import type { Backend, BackendEvent, ExecuteResult, ResultItem } from "./ipc";
 
 function item(id: string, title = id, kind: ResultItem["kind"] = "app"): ResultItem {
@@ -429,6 +438,70 @@ describe("app icons", () => {
   });
 });
 
+describe("window rows", () => {
+  const book1: ResultItem = {
+    id: "win:1a2b",
+    title: "Book1 - Excel",
+    subtitle: "Window · EXCEL.EXE",
+    kind: "window",
+    icon: null,
+  };
+
+  it("shows a window row with the T glyph, its title, and its subtitle", async () => {
+    const ui = await mount({ excel: [book1, item("app:excel", "Excel")] });
+    await ui.type("excel");
+    const row = ui.rows()[0];
+    expect(row.querySelector(".glyph")!.textContent).toBe("T");
+    expect(row.querySelector(".title")!.textContent).toBe("Book1 - Excel");
+    expect(row.querySelector(".subtitle")!.textContent).toBe("Window · EXCEL.EXE");
+  });
+
+  it("shows the program's icon on a window row, the T glyph without one, and the glyph again on an image error", async () => {
+    const icon = "data:image/png;base64,iVBORw0KGgo=";
+    const paint: ResultItem = { ...book1, id: "win:5e6f", title: "Untitled - Paint", icon: null };
+    const ui = await mount({ excel: [{ ...book1, icon }, paint] });
+    await ui.type("excel");
+    const [withIcon, without] = ui.rows();
+    expect(withIcon.querySelector("img.icon")!.getAttribute("src")).toBe(icon);
+    expect(withIcon.querySelector(".glyph")).toBeNull();
+    expect(without.querySelector("img")).toBeNull();
+    expect(without.querySelector(".glyph")!.textContent).toBe("T");
+    withIcon.querySelector("img")!.dispatchEvent(new Event("error"));
+    expect(ui.rows()[0].querySelector("img")).toBeNull();
+    expect(ui.rows()[0].querySelector(".glyph")!.textContent).toBe("T");
+  });
+
+  it("switches on Enter: execute first, then hide", async () => {
+    const ui = await mount({ excel: [book1] });
+    await ui.type("excel");
+    const order: string[] = [];
+    ui.backend.execute.mockImplementationOnce(async () => {
+      order.push("execute");
+      return done;
+    });
+    ui.backend.hide.mockImplementationOnce(async () => {
+      order.push("hide");
+    });
+    await ui.press("Enter");
+    expect(ui.backend.execute).toHaveBeenCalledWith("win:1a2b", false);
+    expect(order).toEqual(["execute", "hide"]);
+  });
+
+  it("shows that the window closed and keeps the bar", async () => {
+    const ui = await mount({ excel: [book1] });
+    await ui.type("excel");
+    ui.backend.execute.mockResolvedValueOnce({
+      status: "error",
+      message: "That window is closed. Search again.",
+      keepOpen: true,
+    });
+    await ui.press("Enter");
+    expect(ui.footer()).toBe("That window is closed. Search again.");
+    expect(ui.backend.hide).not.toHaveBeenCalled();
+    expect(ui.rows()).toHaveLength(1);
+  });
+});
+
 describe("layout and accessibility", () => {
   it("requests a height that fits the input, the visible rows, and the footer", async () => {
     const many = Array.from({ length: 10 }, (_, i) => item(`r${i}`));
@@ -454,5 +527,143 @@ describe("layout and accessibility", () => {
     await ui.type("zzz");
     expect(ui.input.getAttribute("aria-expanded")).toBe("false");
     expect(ui.input.hasAttribute("aria-activedescendant")).toBe(false);
+  });
+});
+
+describe("empty bar groups (QB-18)", () => {
+  const clips = [item("clip:1", "Newest copy", "clipboard"), item("clip:2", "Older copy", "clipboard")];
+  const recent = [item("app:chrome", "Google Chrome"), item("cmd:quit", "Quit quickbar", "command")];
+  const headers = (root: HTMLElement) => [...root.querySelectorAll(".group-header")].map((h) => h.textContent);
+  const groups = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[role="group"]')];
+  const height = (rows: number, headerCount: number) =>
+    PANEL_CHROME + INPUT_HEIGHT + rows * ROW_HEIGHT + headerCount * HEADER_HEIGHT + FOOTER_HEIGHT;
+
+  it("lists the clips under Clipboard and the rest under Recent, in named groups", async () => {
+    const ui = await mount({ "": [...clips, ...recent] });
+    expect(headers(ui.root)).toEqual(["Clipboard", "Recent"]);
+    expect(groups(ui.root).map((g) => g.getAttribute("aria-label"))).toEqual(["Clipboard", "Recent"]);
+    const options = groups(ui.root).map((g) => [...g.querySelectorAll('[role="option"]')].map((o) => o.id));
+    expect(options).toEqual([
+      ["result-0", "result-1"],
+      ["result-2", "result-3"],
+    ]);
+    expect(ui.rows().map((row) => row.querySelector(".title")!.textContent)).toEqual([
+      "Newest copy",
+      "Older copy",
+      "Google Chrome",
+      "Quit quickbar",
+    ]);
+    // A header is no option and says nothing beyond its group's name.
+    for (const header of ui.root.querySelectorAll(".group-header")) {
+      expect(header.closest('[role="option"]')).toBeNull();
+      expect(header.getAttribute("aria-hidden")).toBe("true");
+    }
+    expect(ui.input.getAttribute("aria-activedescendant")).toBe("result-0");
+  });
+
+  it("shows no header and no group with only recent items or only clips", async () => {
+    for (const only of [recent, clips]) {
+      const ui = await mount({ "": only });
+      expect(headers(ui.root)).toEqual([]);
+      expect(groups(ui.root)).toEqual([]);
+      expect(ui.rows()).toHaveLength(2);
+      expect(ui.backend.resize).toHaveBeenLastCalledWith(height(2, 0));
+    }
+  });
+
+  it("moves over options only: Down from the last clip reaches the first recent item, Up from the first wraps", async () => {
+    const ui = await mount({ "": [...clips, ...recent] });
+    await ui.press("ArrowDown");
+    await ui.press("ArrowDown");
+    expect(ui.selected()).toBe(2);
+    expect(ui.input.getAttribute("aria-activedescendant")).toBe(ui.rows()[2].id);
+    // The selected option is kept in view.
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(ui.rows()[2]);
+    await ui.press("ArrowUp");
+    await ui.press("ArrowUp");
+    expect(ui.selected()).toBe(0);
+    await ui.press("ArrowUp");
+    expect(ui.selected()).toBe(3);
+    expect(ui.input.getAttribute("aria-activedescendant")).toBe("result-3");
+  });
+
+  it("selects on hover and runs a clip on Enter and on click, then hides", async () => {
+    const ui = await mount({ "": [...clips, ...recent] });
+    await ui.press("Enter");
+    expect(ui.backend.execute).toHaveBeenLastCalledWith("clip:1", false);
+    expect(ui.backend.hide).toHaveBeenCalledTimes(1);
+    ui.handlers.shown!();
+    await flush();
+    ui.rows()[1].dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+    expect(ui.selected()).toBe(1);
+    ui.rows()[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flush();
+    expect(ui.backend.execute).toHaveBeenLastCalledWith("clip:2", false);
+    expect(ui.backend.hide).toHaveBeenCalledTimes(2);
+  });
+
+  it("counts the 24 px headers in the height, never above the 8-row list", async () => {
+    expect(HEADER_HEIGHT).toBe(24);
+    const many = (n: number, kind: ResultItem["kind"]) => Array.from({ length: n }, (_, i) => item(`${kind}:${i}`, `${kind} ${i}`, kind));
+    const ui = await mount({
+      "": [...clips, ...recent],
+      "  ": [...many(3, "clipboard"), ...many(4, "app")],
+    });
+    expect(ui.backend.resize).toHaveBeenLastCalledWith(height(4, 2));
+    // Seven rows and two headers fill the eight-row list exactly.
+    await ui.type("  ");
+    expect(headers(ui.root)).toEqual(["Clipboard", "Recent"]);
+    expect(ui.backend.resize).toHaveBeenLastCalledWith(height(8, 0));
+    const full = await mount({ "": [...many(10, "clipboard"), ...many(8, "app")] });
+    expect(full.rows()).toHaveLength(18);
+    expect(full.backend.resize).toHaveBeenLastCalledWith(height(8, 0));
+  });
+
+  it("scrolls a group's header into view with the first option of that group (QB-23)", async () => {
+    const ui = await mount({ "": [...clips, ...recent] });
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    const [clipboardHeader, recentHeader] = [...ui.root.querySelectorAll(".group-header")];
+    // Down to the first Recent option: its header, then the option.
+    await ui.press("ArrowDown");
+    scroll.mockClear();
+    await ui.press("ArrowDown");
+    expect(scroll.mock.contexts).toEqual([recentHeader, ui.rows()[2]]);
+    // An option inside a group scrolls itself only.
+    scroll.mockClear();
+    await ui.press("ArrowDown");
+    expect(scroll.mock.contexts).toEqual([ui.rows()[3]]);
+    // Back to index 0 (wrap down from the last option): the Clipboard header comes into view.
+    scroll.mockClear();
+    await ui.press("ArrowDown");
+    expect(ui.selected()).toBe(0);
+    expect(scroll.mock.contexts).toEqual([clipboardHeader, ui.rows()[0]]);
+  });
+
+  it("scrolls the selected option into view again when the window is resized (QB-23)", async () => {
+    const ui = await mount({ "": [...clips, ...recent] });
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    const [clipboardHeader] = [...ui.root.querySelectorAll(".group-header")];
+    scroll.mockClear();
+    window.dispatchEvent(new Event("resize"));
+    // Earlier mounts of this file still listen on the window; this mount's listener ran last.
+    expect(scroll.mock.contexts.slice(-2)).toEqual([clipboardHeader, ui.rows()[0]]);
+    expect(ui.selected()).toBe(0);
+  });
+
+  it("scrolls the option only when the list has no groups", async () => {
+    const ui = await mount({ "": recent });
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    await ui.press("ArrowDown");
+    expect(scroll.mock.contexts).toEqual([ui.rows()[1]]);
+  });
+
+  it("shows no header for a typed query", async () => {
+    const ui = await mount({ "": [...clips, ...recent], c: [...clips, ...recent] });
+    await ui.type("c");
+    expect(ui.rows()).toHaveLength(4);
+    expect(headers(ui.root)).toEqual([]);
+    expect(groups(ui.root)).toEqual([]);
+    expect(ui.backend.resize).toHaveBeenLastCalledWith(height(4, 0));
   });
 });

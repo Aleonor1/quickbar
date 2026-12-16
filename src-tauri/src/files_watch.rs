@@ -14,34 +14,42 @@ use quickbar_core::files::{
     build_index, resolve_roots, FileIndex, FileProvider, FsChange, HiddenFn, MAX_DEPTH,
 };
 use quickbar_core::settings::Settings;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 use crate::platform;
 
 /// Changes are applied at most this often.
 const BATCH_WINDOW: Duration = Duration::from_millis(500);
 
-/// The current unix time, for the provider's recency bonus.
+/// The shell's one clock, unix seconds: file recency, clipboard history and the updater schedule.
 pub fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
 }
 
-/// Starts the background indexer: build, publish, then watch and apply.
-pub fn start(provider: Arc<FileProvider>, settings: &Settings, app: AppHandle) {
-    let roots = resolve_roots(
+/// The folders the own index covers: the configured roots, else Desktop,
+/// Documents and Downloads.
+pub fn roots(settings: &Settings) -> Vec<PathBuf> {
+    resolve_roots(
         &settings.file_roots,
         [
             dirs::desktop_dir(),
             dirs::document_dir(),
             dirs::download_dir(),
         ],
-    );
+    )
+}
+
+/// Starts the background indexer: build, publish, then watch and apply.
+pub fn start(provider: Arc<FileProvider>, settings: &Settings, app: AppHandle) {
+    let roots = roots(settings);
     let excludes = settings.file_excludes.clone();
     let max_entries = settings.file_max_entries;
     thread::spawn(move || {
-        run(&provider, &roots, &excludes, max_entries, || announce(&app));
+        run(&provider, &roots, &excludes, max_entries, || {
+            crate::events::notify_index_updated(&app)
+        });
     });
 }
 
@@ -84,13 +92,6 @@ fn handle(provider: &FileProvider, batch: Batch, rebuild: impl FnOnce() -> FileI
         return true;
     }
     provider.apply(batch.changes)
-}
-
-/// The UI re-runs the current query when it hears this.
-fn announce(app: &AppHandle) {
-    if let Err(e) = app.emit("quickbar://index-updated", ()) {
-        log::warn!("announce the file index: {e}");
-    }
 }
 
 /// Watches every root that can be watched; the others are logged and skipped.

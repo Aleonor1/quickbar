@@ -21,10 +21,13 @@ async function expectNoSeriousA11yIssues(page: Page) {
   expect(violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
 }
 
-test("a plain browser gets the demo backend and the empty-query hint", async ({ page }) => {
+test("a plain browser gets the demo backend, whose empty bar lists the sample copies", async ({ page }) => {
   await open(page);
   expect(await page.evaluate(() => typeof window.__quickbarDemo)).toBe("object");
-  await expect(page.getByText("Type to search apps, files, and commands")).toBeVisible();
+  // QB-18: the empty bar lists the newest copies, so the demo never shows the
+  // empty-query hint (the unit tests cover it).
+  await expect(page.getByRole("option")).toHaveCount(3);
+  await expect(page.getByRole("option").first()).toHaveText(/Invoice 2024-118 total 1250 EUR/);
   await expect(page.locator("footer")).toHaveText("Enter open · Shift+Enter alternate · Esc close");
 });
 
@@ -75,7 +78,7 @@ test("Esc clears the query first and hides on an empty query", async ({ page }) 
   await search.fill("chrome");
   await search.press("Escape");
   await expect(search).toHaveValue("");
-  await expect(page.getByText("Type to search apps, files, and commands")).toBeVisible();
+  await expect(page.getByRole("option", { name: /Invoice 2024-118/ })).toBeVisible();
   expect(await calls(page, "hide")).toEqual([]);
   await search.press("Escape");
   await expect.poll(() => calls(page, "hide")).toHaveLength(1);
@@ -120,17 +123,17 @@ test("only the web fallback, confirm, and error states show in the list and the 
 
 test("the window height follows the rows, at most 8, and the list scrolls", async ({ page }) => {
   const search = await open(page);
-  // Panel chrome 18 + input 56 + one 48 px line + footer 28.
-  await expect.poll(() => lastHeight(page)).toBe(150);
+  // Panel chrome 18 + input 56 + the three sample copies + footer 28.
+  await expect.poll(() => lastHeight(page)).toBe(18 + 56 + 3 * 48 + 28);
   await search.fill("quickbar");
   await expect.poll(() => lastHeight(page)).toBe(18 + 56 + 4 * 48 + 28);
   await search.fill("o");
-  await expect(page.getByRole("option")).toHaveCount(10);
+  await expect(page.getByRole("option")).toHaveCount(11);
   await expect.poll(() => lastHeight(page)).toBe(18 + 56 + 8 * 48 + 28);
   const list = page.getByRole("listbox", { name: "Results" });
   expect(await list.evaluate((el) => el.clientHeight)).toBe(8 * 48);
   await search.press("ArrowUp");
-  await expect(page.getByRole("option").nth(9)).toBeInViewport();
+  await expect(page.getByRole("option").nth(10)).toBeInViewport();
   expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 });
 
@@ -151,8 +154,10 @@ test("J4: any text ends with a web search for the text as typed, and Enter on it
   await search.press("Enter");
   await expect.poll(() => calls(page, "execute")).toEqual([["web:search", false]]);
   await expect.poll(() => calls(page, "hide")).toHaveLength(1);
+  // The web search is not learned: the empty bar lists the copies only.
   await search.fill("");
-  await expect(options).toHaveCount(0);
+  await expect(options).toHaveCount(3);
+  await expect(page.getByRole("option", { name: /Search Google/ })).toHaveCount(0);
 });
 
 test("J5: Enter on Restart asks in the footer and keeps the bar open, a second Enter runs it", async ({ page }) => {
@@ -179,7 +184,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     const search = await open(page);
     await expectNoSeriousA11yIssues(page);
     await search.fill("o");
-    await expect(page.getByRole("option")).toHaveCount(10);
+    await expect(page.getByRole("option")).toHaveCount(11);
     await expectNoSeriousA11yIssues(page);
     await search.fill("zzz");
     await expect(page.getByRole("option", { name: /Search Google for "zzz"/ })).toBeVisible();

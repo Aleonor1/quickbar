@@ -9,6 +9,7 @@ pub mod calc;
 pub mod clipboard;
 pub mod commands;
 pub mod engine;
+pub mod everything;
 pub mod files;
 pub mod frecency;
 pub mod hotkey;
@@ -21,7 +22,9 @@ pub mod settings;
 pub mod shell;
 pub mod system;
 pub mod text;
+pub mod update;
 pub mod web;
+pub mod windows;
 
 /// The product name shown in the UI and used for the app data folder.
 pub const APP_NAME: &str = "quickbar";
@@ -46,7 +49,7 @@ pub(crate) mod tests {
 
     #[test]
     fn version_matches_the_package() {
-        assert_eq!(version(), "0.2.0");
+        assert_eq!(version(), "0.3.0");
         assert_eq!(APP_NAME, "quickbar");
     }
 }

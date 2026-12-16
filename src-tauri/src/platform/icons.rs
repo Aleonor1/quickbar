@@ -8,28 +8,36 @@ use std::sync::Arc;
 
 use quickbar_core::apps::AppsProvider;
 use quickbar_core::icons::IconStore;
+use quickbar_core::windows::WindowsProvider;
 use tauri::AppHandle;
 
 /// Starts the icon thread. It loads the saved icons at once; each send then
-/// asks it for the icon work on the apps `provider` lists now. The thread
-/// ends when every sender is gone.
-pub fn start(provider: Arc<AppsProvider>, store: Arc<IconStore>, app: AppHandle) -> Sender<()> {
+/// asks it for the icon work on the apps `provider` and the `windows`
+/// provider list now (QB-20: a window's icon is the icon of its program's exe
+/// path). The thread ends when every sender is gone.
+pub fn start(
+    provider: Arc<AppsProvider>,
+    windows: Arc<WindowsProvider>,
+    store: Arc<IconStore>,
+    app: AppHandle,
+) -> Sender<()> {
     let (work, requests) = mpsc::channel();
     #[cfg(windows)]
-    std::thread::spawn(move || work_forever(&provider, &store, &app, &requests));
+    std::thread::spawn(move || work_forever(&provider, &windows, &store, &app, &requests));
     #[cfg(not(windows))]
-    let _ = (provider, store, app, requests);
+    let _ = (provider, windows, store, app, requests);
     work
 }
 
 #[cfg(windows)]
 fn work_forever(
     provider: &AppsProvider,
+    windows: &WindowsProvider,
     store: &IconStore,
     app: &AppHandle,
     requests: &mpsc::Receiver<()>,
 ) {
-    use quickbar_core::icons::IconWork;
+    use quickbar_core::icons::{union_sources, IconWork};
 
     // Saved icons show even when the shell cannot be asked for new ones.
     if store.load() {
@@ -46,7 +54,8 @@ fn work_forever(
     while requests.recv().is_ok() {
         // Requests that queued during a pass are one: the provider holds the latest list.
         while requests.try_recv().is_ok() {}
-        let sources = provider.icon_sources();
+        // The core's work asks each source once, however many lists name it.
+        let sources = union_sources(provider.icon_sources(), windows.icon_sources());
         work.run(
             store,
             &sources,
@@ -85,14 +94,10 @@ impl Drop for Com {
     }
 }
 
-/// One `quickbar://index-updated` per batch of new icons.
+/// One `events::notify_index_updated` per batch of new icons.
 #[cfg(windows)]
 fn updated(app: &AppHandle) {
-    use tauri::Emitter;
-
-    if let Err(e) = app.emit("quickbar://index-updated", ()) {
-        log::warn!("index-updated: {e}");
-    }
+    crate::events::notify_index_updated(app);
 }
 
 /// The icon of `source` as PNG bytes, at most 64x64, or why there is none.
@@ -228,6 +233,40 @@ mod tests {
         assert!(stored_width >= 32 && stored_height >= 32);
         assert!(store.get(&notepad).is_some());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_window_of_notepad_shows_the_icon_read_from_its_exe_path() {
+        use quickbar_core::matcher::Query;
+        use quickbar_core::provider::{Candidate, Provider};
+        use quickbar_core::windows::{WindowFacts, WindowsProvider};
+
+        let _com = Com::init().unwrap();
+        let root = std::env::var("SystemRoot").unwrap();
+        let notepad = format!("{root}\\System32\\notepad.exe");
+        let store = Arc::new(IconStore::new(None));
+        let windows = WindowsProvider::with_icons(0, store.clone());
+        windows.publish(vec![WindowFacts {
+            handle: 0x10,
+            title: "Untitled - Notepad".into(),
+            class_name: "Notepad".into(),
+            exe_path: notepad.clone(),
+            pid: 4242,
+            visible: true,
+            ..WindowFacts::default()
+        }]);
+        let search = |windows: &WindowsProvider| {
+            let mut out: Vec<Candidate> = Vec::new();
+            windows.search(&Query::new("notepad"), &mut out);
+            out.remove(0).item.icon
+        };
+        assert_eq!(search(&windows), None);
+        // What the icon thread does after a publish that brought a new program.
+        let failed = |line: &str| panic!("{line}");
+        IconWork::new().run(&store, &windows.icon_sources(), icon, || {}, failed);
+        let url = search(&windows).expect("the window row carries the icon");
+        assert!(url.starts_with("data:image/png;base64,"));
+        assert_eq!(Some(&*url), store.get(&notepad).as_deref());
     }
 
     #[test]

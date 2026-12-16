@@ -17,6 +17,8 @@ pub enum Kind {
     System,
     Clipboard,
     Command,
+    /// An open window (QB-19).
+    Window,
 }
 
 /// One row of the result list, as the UI renders it.
@@ -42,6 +44,7 @@ pub enum Action {
     CopyText { text: String },
     System { command: SystemCommand },
     Internal { command: InternalCommand },
+    SwitchWindow { handle: u64 },
 }
 
 /// Commands that act on the operating system session.
@@ -64,6 +67,7 @@ pub enum InternalCommand {
     OpenSettings,
     ReloadSettings,
     ClearClipboardHistory,
+    CheckForUpdates,
 }
 
 #[cfg(test)]
@@ -102,6 +106,16 @@ mod tests {
     }
 
     #[test]
+    fn a_window_result_and_its_switch_action_serialize_as_the_ui_reads() {
+        assert_eq!(serde_json::to_value(Kind::Window).unwrap(), json!("window"));
+        let action = Action::SwitchWindow { handle: 0x1a2b };
+        assert_eq!(
+            serde_json::to_value(&action).unwrap(),
+            json!({"type": "switchWindow", "handle": 6699})
+        );
+    }
+
+    #[test]
     fn actions_serialize_with_a_type_tag() {
         let action = Action::System {
             command: SystemCommand::ShutDown,
@@ -121,6 +135,17 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&action).unwrap(),
             json!({"type": "internal", "command": "clearClipboardHistory"})
+        );
+    }
+
+    #[test]
+    fn check_for_updates_serializes_in_camel_case() {
+        let action = Action::Internal {
+            command: InternalCommand::CheckForUpdates,
+        };
+        assert_eq!(
+            serde_json::to_value(&action).unwrap(),
+            json!({"type": "internal", "command": "checkForUpdates"})
         );
     }
 }

@@ -382,44 +382,42 @@ impl FileProvider {
         };
         self.index.write().unwrap().commit(ops)
     }
+}
 
-    /// The parent folder of `path`, with the home folder shortened to `~`.
-    fn parent_label(&self, path: &Path) -> String {
-        let parent = path.parent().unwrap_or(path);
-        match self
-            .home
-            .as_deref()
-            .and_then(|h| parent.strip_prefix(h).ok())
-        {
-            Some(rest) if rest.as_os_str().is_empty() => "~".into(),
-            Some(rest) => format!("~{MAIN_SEPARATOR}{}", rest.display()),
-            None => parent.display().to_string(),
-        }
+/// The parent folder of `path`, with the `home` folder shortened to `~`.
+fn parent_label(home: Option<&Path>, path: &Path) -> String {
+    let parent = path.parent().unwrap_or(path);
+    match home.and_then(|h| parent.strip_prefix(h).ok()) {
+        Some(rest) if rest.as_os_str().is_empty() => "~".into(),
+        Some(rest) => format!("~{MAIN_SEPARATOR}{}", rest.display()),
+        None => parent.display().to_string(),
     }
+}
 
-    fn candidate(&self, entry: &FileEntry, matched: Match) -> Candidate {
-        let path = entry.path.to_string_lossy().into_owned();
-        let item = ResultItem {
-            id: format!("file:{path}"),
-            title: entry.name.clone(),
-            subtitle: self.parent_label(&entry.path),
-            kind: if entry.is_dir {
-                Kind::Folder
-            } else {
-                Kind::File
-            },
-            icon: None,
-        };
-        let mut candidate = Candidate::new(
-            item,
-            Action::Open {
-                target: path.clone(),
-            },
-            matched,
-        );
-        candidate.alt_action = Some(Action::Reveal { path });
-        candidate
-    }
+/// The result for a file or folder: the same whether the own index or
+/// Everything found it (QB-21).
+pub(crate) fn candidate(home: Option<&Path>, entry: &FileEntry, matched: Match) -> Candidate {
+    let path = entry.path.to_string_lossy().into_owned();
+    let item = ResultItem {
+        id: format!("file:{path}"),
+        title: entry.name.clone(),
+        subtitle: parent_label(home, &entry.path),
+        kind: if entry.is_dir {
+            Kind::Folder
+        } else {
+            Kind::File
+        },
+        icon: None,
+    };
+    let mut candidate = Candidate::new(
+        item,
+        Action::Open {
+            target: path.clone(),
+        },
+        matched,
+    );
+    candidate.alt_action = Some(Action::Reveal { path });
+    candidate
 }
 
 impl Provider for FileProvider {
@@ -454,7 +452,7 @@ impl Provider for FileProvider {
         found.sort_by(best_first);
         out.extend(found.into_iter().map(|(matched, order, entry)| Candidate {
             order,
-            ..self.candidate(entry, matched)
+            ..candidate(self.home.as_deref(), entry, matched)
         }));
     }
 
@@ -465,14 +463,14 @@ impl Provider for FileProvider {
         let slot = index.slots.get(path)?;
         Some(Candidate {
             order: order(&slot.entry, (self.clock)()),
-            ..self.candidate(&slot.entry, BY_ID)
+            ..candidate(self.home.as_deref(), &slot.entry, BY_ID)
         })
     }
 }
 
 /// The provider's order of a file at `now`: modified in the last 7 days
 /// first, then the shorter path.
-fn order(entry: &FileEntry, now: u64) -> u32 {
+pub(crate) fn order(entry: &FileEntry, now: u64) -> u32 {
     let recent = now.saturating_sub(entry.modified) <= RECENT_SECS;
     let bonus = if recent { RECENT_BONUS } else { 0 };
     let len = entry.path.as_os_str().len().min(PATH_ROOM as usize) as u32;

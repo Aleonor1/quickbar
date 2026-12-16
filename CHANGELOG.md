@@ -4,6 +4,16 @@ All notable changes to quickbar. Versions follow semver.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
+- QB-18 The last copies under the bar: with nothing typed, the bar lists your 10 newest copied texts in a "Clipboard" group right under the box, above your recent items ("Recent"); a click or Enter puts the text back on the clipboard and hides the bar. `clipboardOnEmptyBar` in `settings.json` sets how many (0 hides them, for example while sharing your screen). The history stays in memory only.
+- QB-19 Window switching: open windows are results. Type part of a window's title or of its program's name (`excel`, `chrome`) and Enter brings that window to the front, restoring it when minimized; a window is listed above the app of the same name unless you usually pick the app for that query. The window list is read in the background each time the bar opens, only for the current virtual desktop, and a window that closed meanwhile says "That window is closed. Search again."
+- QB-20 Window icons: a window row shows the icon of its program (Chrome's on a Chrome window, Excel's on an Excel window), read in the background and cached with the app icons, so typing and showing the bar stay as fast as before; a window whose program has no readable icon keeps the T glyph.
+- QB-22 Automatic updates: an installed quickbar checks GitHub Releases a minute after it starts and then daily, downloads a newer `quickbar-setup.exe`, installs it only when its SHA-256 matches GitHub's digest, silently and while the bar is hidden, then restarts and says which version now runs. "Check for quickbar updates" (type `update`) and the tray item "Check for updates" check on demand; a portable copy is only told about the new version; `autoUpdate: false` turns the automatic check off.
+- QB-21 Whole-disk file search: while Everything (voidtools) is running, files and folders anywhere on the PC whose names match what you type join the results a moment after the files from Desktop, Documents, and Downloads, each listed once; Enter opens, Shift+Enter shows it in File Explorer. quickbar asks Everything through its local IPC only, skips the `fileExcludes` folders, the Windows folder, hidden and system items, and dot-named files and folders with their contents, asks again when an answer is 10 seconds old so new and deleted files show up, and falls back silently to its own index when Everything is not installed, not running, or does not answer within a second. `useEverything: false` in `settings.json` turns it off.
+- QB-23 Polish: on the empty bar the "Clipboard" and "Recent" headers scroll into view with their first row and the footer stays in the window at 150% zoom; the updater creates the folder above its update folder when it is missing.
+- QB-24 Epic review follow-ups: the architecture map now matches the updater's download rules, the empty bar and the log; the index-updated event and the clock each have one definition in the shell, and a test pins the event name to the one the UI listens for. No visible change.
+
 ## [0.2.0] - 2026-12-14
 
 - QB-17 Release hardening: the release workflow now hands its write token only to the step that publishes the release, and the checkout no longer stores it, so the install scripts and build scripts of dependencies cannot read it.

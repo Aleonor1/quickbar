@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-export type Kind = "app" | "file" | "folder" | "calculator" | "web" | "system" | "clipboard" | "command";
+export type Kind = "app" | "file" | "folder" | "calculator" | "web" | "system" | "clipboard" | "command" | "window";
 
 export interface ResultItem {
   id: string;
@@ -48,6 +48,8 @@ export interface DemoEntry {
   /** What the alternate action does (Shift+Enter). */
   alt?: string;
   error?: string;
+  /** A done message for the footer; the bar stays open. */
+  message?: string;
 }
 
 function entry(id: string, kind: Kind, title: string, subtitle: string, more: Partial<DemoEntry> = {}): DemoEntry {
@@ -70,9 +72,20 @@ const CHROME_ICON = svgIcon(
     '<circle cx="12" cy="12" r="5.5" fill="#fff"/><circle cx="12" cy="12" r="4.2" fill="#4285f4"/>',
 );
 
+const EXCEL_ICON = svgIcon(
+  '<rect width="24" height="24" rx="4" fill="#1d6f42"/>' +
+    '<path d="M7 7l10 10M17 7L7 17" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>',
+);
+
 /** An app with its own icon; any other entry shows the glyph of its kind. */
 function app(id: string, title: string, icon: string): DemoEntry {
   const sample = entry(id, "app", title, "Application");
+  return { ...sample, item: { ...sample.item, icon } };
+}
+
+/** A window whose program has an icon. */
+function windowWithIcon(id: string, title: string, subtitle: string, icon: string): DemoEntry {
+  const sample = entry(id, "window", title, subtitle);
   return { ...sample, item: { ...sample.item, icon } };
 }
 
@@ -80,7 +93,17 @@ export const DEMO_ENTRIES: DemoEntry[] = [
   app("app:code", "Visual Studio Code", CODE_ICON),
   app("app:chrome", "Google Chrome", CHROME_ICON),
   entry("app:broken", "app", "Broken shortcut", "Application", { error: "Could not open Broken shortcut" }),
+  // QB-19: open windows come before the app of the same name, as the core's boost ranks them. This
+  // backend matches titles only; the core also matches the program name (chrome for chrome.exe).
+  // QB-20: a window shows its program's icon (Chrome's is the app's); Paint's program has none, so it keeps the glyph.
+  windowWithIcon("win:1a2b", "Book1 - Excel", "Window · EXCEL.EXE", EXCEL_ICON),
+  windowWithIcon("win:3c4d", "Pull requests · GitHub", "Window · chrome.exe", CHROME_ICON),
+  entry("win:5e6f", "window", "Untitled - Paint", "Window · mspaint.exe", { error: "That window is closed. Search again." }),
+  entry("app:excel", "app", "Excel", "Application"),
   entry("file:raport", "file", "Raport Școală.docx", "~/Documents", { alt: "Reveal in File Explorer" }),
+  // QB-21: a file of the own index and one Everything found elsewhere on the PC.
+  entry("file:buget-2025", "file", "Buget 2025.xlsx", "~/Documents", { alt: "Reveal in File Explorer" }),
+  entry("file:buget-2026", "file", "buget-2026.xlsx", "D:\\Proiecte", { alt: "Reveal in File Explorer" }),
   entry("folder:downloads", "folder", "Downloads", "~"),
   entry("calc", "calculator", "= 87", "Calculator · Enter to copy"),
   entry("web:github", "web", "Open github.com", "https://github.com"),
@@ -95,7 +118,7 @@ function clip(id: string, text: string, age: string): DemoEntry {
   return entry(id, "clipboard", text, `${text.length} characters · copied ${age}`);
 }
 
-/** Clipboard history samples, newest first; only a "clip" query lists them, as in the core. */
+/** Clipboard history samples, newest first; a "clip" query lists them, and the empty bar the newest 10, as in the core. */
 export const DEMO_CLIPS: DemoEntry[] = [
   clip("clip:invoice", "Invoice 2024-118 total 1250 EUR", "2 min ago"),
   clip("clip:ssh", "ssh deploy@build.example.com", "1 h ago"),
@@ -105,9 +128,17 @@ export const DEMO_CLIPS: DemoEntry[] = [
 /** The clear command: listed for "clear clipboard" queries only, so other queries keep their results. */
 export const DEMO_CLEAR: DemoEntry = entry("cmd:clear-clipboard", "command", "Clear clipboard history", "quickbar command");
 
-const ALL_ENTRIES = [...DEMO_ENTRIES, ...DEMO_CLIPS, DEMO_CLEAR];
+/** The update check: listed for queries whose first word is "update", "updates" or "check", so other queries keep their results. */
+export const DEMO_UPDATE: DemoEntry = entry("cmd:update", "command", "Check for quickbar updates", "quickbar 0.3.0", {
+  message: "quickbar 0.3.0 is up to date.",
+});
+
+const ALL_ENTRIES = [...DEMO_ENTRIES, ...DEMO_CLIPS, DEMO_CLEAR, DEMO_UPDATE];
 
 const WEB_SEARCH_ID = "web:search";
+
+/** How many copies the demo's empty bar lists: the core's default `clipboardOnEmptyBar`. */
+const EMPTY_BAR_CLIPS = 10;
 
 /** The web fallback every non-empty query ends with, carrying the text as typed. */
 const webSearch = (typed: string): ResultItem => ({
@@ -143,11 +174,11 @@ declare global {
 }
 
 /** A backend with fixed sample data, controllable through `window.__quickbarDemo`. */
-export function createDemoBackend(now: () => number = Date.now): Backend {
+export function createDemoBackend(now: () => number = Date.now, copies: DemoEntry[] = DEMO_CLIPS): Backend {
   const calls: DemoCall[] = [];
   const handlers: { event: BackendEvent; handler: () => void }[] = [];
   let recent: string[] = [];
-  let clips = [...DEMO_CLIPS];
+  let clips = [...copies];
   let pending: { id: string; at: number } | null = null;
   let lastQuery = "";
   window.__quickbarDemo = {
@@ -162,7 +193,9 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
       if (words.join(" ") !== lastQuery) pending = null;
       lastQuery = words.join(" ");
       if (!words.length) {
-        return recent.map((id) => ALL_ENTRIES.find((e) => e.item.id === id)!.item);
+        // The empty bar: the newest copies, then the recent entries (a copy is never one).
+        const copies = clips.slice(0, EMPTY_BAR_CLIPS).map((e) => e.item);
+        return [...copies, ...recent.map((id) => ALL_ENTRIES.find((e) => e.item.id === id)!.item)];
       }
       const web = webSearch(query.trim());
       const filter = clipFilter(words.join(" "));
@@ -172,7 +205,8 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
       }
       const found = DEMO_ENTRIES.filter((e) => words.every((w) => fold(e.item.title).includes(w))).map((e) => e.item);
       const clear = fold(DEMO_CLEAR.item.title).startsWith(words.join(" ")) ? [DEMO_CLEAR.item] : [];
-      return [...found, ...clear, web];
+      const update = /^(update|updates|check)$/.test(words[0]) ? [DEMO_UPDATE.item] : [];
+      return [...found, ...clear, ...update, web];
     },
     async execute(id, alt) {
       calls.push({ method: "execute", args: [id, alt] });
@@ -187,8 +221,9 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
         return { status: "confirm", message: found.confirm, keepOpen: true };
       }
       if (found === DEMO_CLEAR) clips = [];
-      // A copied text is not learned, as in the core.
-      if (!DEMO_CLIPS.includes(found)) recent = [id, ...recent.filter((r) => r !== id)];
+      // A copied text and a window are not learned, as in the core.
+      if (!DEMO_CLIPS.includes(found) && found.item.kind !== "window") recent = [id, ...recent.filter((r) => r !== id)];
+      if (found.message) return { status: "done", message: found.message, keepOpen: true };
       return { status: "done", message: null, keepOpen: false };
     },
     async hide() {
@@ -205,5 +240,8 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
 
 /** The Tauri backend inside the app, the demo backend in a plain browser. */
 export function chooseBackend(): Backend {
-  return "__TAURI_INTERNALS__" in window ? tauriBackend : createDemoBackend();
+  if ("__TAURI_INTERNALS__" in window) return tauriBackend;
+  // A demo hook for the empty-query hint: `?clips=none` starts the demo with no copies (QB-23).
+  const noCopies = new URLSearchParams(window.location.search).get("clips") === "none";
+  return createDemoBackend(Date.now, noCopies ? [] : DEMO_CLIPS);
 }

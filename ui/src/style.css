@@ -1,5 +1,5 @@
 /* Sizes match the constants in app.ts: input 56, rows 48 (8 visible),
-   footer 28, panel border 1 and margin 8. */
+   group headers 24, footer 28, panel border 1 and margin 8. */
 :root {
   color-scheme: light dark;
   font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
@@ -28,6 +28,8 @@ body {
   overflow: hidden;
 }
 .panel {
+  display: flex;
+  flex-direction: column;
   margin: 8px;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -55,7 +57,25 @@ body {
 .search::-webkit-search-cancel-button {
   display: none;
 }
+/* While the viewport is under 480 px high (a 150% webview zoom, or the real window before it has grown to
+   its content) the panel is never taller than the viewport less the margin and border, so the list scrolls
+   and the footer stays in. app.ts scrolls the selection into view again on each resize (QB-23). */
+@media (max-height: 479px) {
+  .panel {
+    max-height: calc(100vh - 18px);
+  }
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.search,
+.footer {
+  flex: none;
+}
 .results {
+  min-height: 0;
   max-height: calc(8 * 48px);
   margin: 0;
   padding: 0;
@@ -74,6 +94,19 @@ body {
 .row[aria-selected="true"] {
   background: var(--selected);
   box-shadow: inset 3px 0 var(--accent);
+}
+/* The empty bar's Clipboard and Recent groups; a header is aligned with the
+   row text (16 px padding, 24 px glyph, 12 px gap). */
+.group-rows {
+  margin: 0;
+  padding: 0;
+}
+.group-header {
+  height: 24px;
+  padding: 0 16px 0 52px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 24px;
 }
 .glyph {
   display: grid;

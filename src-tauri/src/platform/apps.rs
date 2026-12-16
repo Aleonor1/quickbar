@@ -57,12 +57,8 @@ fn publish(
     app: &AppHandle,
     entries: Vec<quickbar_core::apps::AppEntry>,
 ) {
-    use tauri::Emitter;
-
     provider.replace(entries);
-    if let Err(e) = app.emit("quickbar://index-updated", ()) {
-        log::warn!("index-updated: {e}");
-    }
+    crate::events::notify_index_updated(app);
     // Fails only when the icon thread has ended (COM unavailable): no icons to read then.
     let _ = icons.send(());
 }

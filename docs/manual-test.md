@@ -141,6 +141,18 @@ Files and folders under Desktop, Documents, and Downloads (or `fileRoots`). The 
 | 7 | Set `"clipboardHistorySize": 3` in `settings.json` and restart quickbar. Copy five different texts, then show the bar and type `clip`. | Only the newest three texts are listed. Set it back to `50`. |
 | 8 | Quit quickbar, start it again, show the bar and type `clip`. | The earlier history is gone (it lives in memory only). Search `%APPDATA%\dev.quickbar.app\` and the log folder for a text you copied: it is nowhere. |
 
+## QB-18 Clipboard under the bar
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Copy three different texts in any app (for example "alpha", "beta", "gamma"), waiting a second between copies, after running at least one app from the bar. Press Alt+Space. | Under the box a "Clipboard" header lists the three texts, newest first ("gamma" at the top, selected), each with the clipboard glyph and a subtitle like "5 characters · copied just now"; a "Recent" header below lists the recent items. Copy twelve more texts and show the bar again: at most 10 copies are listed. |
+| 2 | Click "beta" (or press Down to it and Enter). The bar hides. Paste into a text editor with Ctrl+V. | "beta" is pasted. Show the bar again: "beta" is now the first copy, listed once. |
+| 3 | In PowerShell run `Start-Sleep 3; Set-Clipboard 'delta'` and press Alt+Space at once, leaving the bar empty. | Within a few seconds "delta" appears at the top of the Clipboard group by itself, without typing. |
+| 4 | Press Down from the last copy, then Up from the first row. | Down moves into the Recent group, skipping its header; Up from the first row wraps to the last row. The list scrolls when there are more than 8 rows, and the bar never grows taller than 8 rows. |
+| 5 | In a password manager that supports clipboard exclusion (for example KeePass or Bitwarden), copy a password. Show the bar. | The password is not listed under Clipboard. |
+| 6 | Set `"clipboardOnEmptyBar": 0` in `settings.json`, restart quickbar, copy a text, and show the bar. | No Clipboard group and no headers: only the recent items. Typing `clip` still lists the copy. Set it back to `10` (or remove the key) and restart. |
+| 7 | Copy a single space (for example in Notepad), quit quickbar, start it again, and show the bar before copying anything else. | Only the recent items are listed, with no header (quickbar reads the clipboard once at start, and a space is not kept). Search `%APPDATA%\dev.quickbar.app\` and the log folder for a text you copied: it is nowhere. |
+
 ## QB-15 App icons
 
 Delete `%LOCALAPPDATA%\dev.quickbar.app\icons\` before row 1 to test a first start.
@@ -156,3 +168,73 @@ Delete `%LOCALAPPDATA%\dev.quickbar.app\icons\` before row 1 to test a first sta
 | 7 | Run an app from the list, then show the bar with an empty query. | The recent app is listed with its icon. |
 | 8 | Switch Windows to dark mode and show the bar with app results. | The icons are drawn as they are (no theming); the rows stay readable. |
 | 9 | Quit quickbar, delete the folder `%LOCALAPPDATA%\dev.quickbar.app\icons\`, create an empty file named `icons` in its place, start quickbar, and type an app name. | Icons still show. The log has one "icons not saved: ..." warning naming that path, however many icons are read; after a restart the icons come after a few seconds instead of at once. Delete the file afterwards. |
+
+## QB-19 Window switching
+
+Open Excel (or any program with a document window), Chrome, and Notepad before row 1.
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Press Alt+Space and type `excel`. | The Excel window is the first row (for example "Book1 - Excel", subtitle "Window · EXCEL.EXE", glyph T), the Excel app below it. |
+| 2 | Press Enter. | The bar hides and the Excel window is in front, focused. |
+| 3 | Minimize Excel, show the bar, type `excel`, press Enter. | Excel is restored to its earlier size and is in front. |
+| 4 | Maximize Notepad, switch to another window, show the bar, type `notepad`, press Enter. | Notepad comes to the front still maximized. |
+| 5 | Open Settings (a Store app), switch away, show the bar and type part of its title (`settings`). Do the same with Calculator. Then minimize Settings, wait 10 seconds, show the bar, type `settings` and press Enter. | The Settings window is listed with the subtitle "Window · SystemSettings.exe" (Calculator: "Window · CalculatorApp.exe" or the name of its exe), not ApplicationFrameHost.exe; Enter brings it to the front. Minimized, Settings is still listed by its title, though its subtitle may read "Window · ApplicationFrameHost.exe" (note which one you see); Enter restores it and brings it to the front. |
+| 6 | Open a File Explorer window on `Documents`, switch away, show the bar, type `documents`. | The Explorer window "Documents" is listed (subtitle "Window · explorer.exe"); Enter brings it to the front. |
+| 7 | Open a second virtual desktop (Win+Ctrl+D), open Notepad there, switch back to the first desktop, show the bar and type `notepad`. | Only the Notepad window of the current desktop is listed. |
+| 8 | Open Notepad, then in a PowerShell window run `Start-Sleep 8; Stop-Process -Name notepad`. At once show the bar and type `notepad`; after the Notepad window has closed, press Enter. | The footer says "That window is closed. Search again." and the bar stays open. |
+| 9 | Start PowerShell as administrator, switch away, show the bar, type `administrator`, press Enter. Then minimize the admin window and do the same again. | Each time, the admin window comes to the front (restored, the second time), or the footer says "Windows did not let quickbar switch to that window." and the bar stays. The bar never hides while the admin window stays minimized. quickbar does not crash either way. |
+| 10 | With the bar open, type `quickbar`. | No row for quickbar's own window is listed (the quickbar commands still are). |
+| 11 | Type `excel`, press Down to select the Excel app row and press Enter. Show the bar and type `excel` again. | The Excel app is now the first row and the window below it: what you pick for a query outranks the window. |
+| 12 | Close every window, show the bar with an empty query. | No window is in the recent list, ever. Showing the bar and typing feel as instant as before this version. |
+
+## QB-20 Window icons
+
+Open Chrome, Excel, a File Explorer window and Calculator before row 1.
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Press Alt+Space and type `chrome`. | The Chrome window row shows Chrome's icon, the same as the Google Chrome app row below it. Type `excel`, then `documents`: the Excel and Explorer windows show their programs' icons. |
+| 2 | Type `calculator`. | The Calculator window row shows an icon or the T glyph, never a broken image. |
+| 3 | Open Notepad after quickbar started, show the bar and type `notepad`. | The Notepad window row shows the T glyph at first and Notepad's icon after a moment (at most a few seconds), without typing again. |
+| 4 | Quit quickbar from the tray, start it again, open the bar and type `chrome` at once. | The icon is there at once, with no glyph first. `%LOCALAPPDATA%\dev.quickbar.app\icons\` has a `.png` for each program that has a window. |
+| 5 | Start PowerShell as administrator, switch away, show the bar and type `administrator`. | The window row shows its icon or the T glyph, and quickbar does not crash. |
+| 6 | Show the bar with an empty query, and type fast. | Showing and typing feel as instant as before this version. |
+
+## QB-22 Automatic updates
+
+Needs the installed build (`quickbar-setup.exe`) unless a row says otherwise. Rows 1 to 3 need release `v0.3.0` published; row 5 needs a newer release, or an installed build whose version was lowered on purpose (for example 0.2.9 in `Cargo.toml`, `package.json`, and `src-tauri/tauri.conf.json`) while `v0.3.0` is the latest release.
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | With 0.3.0 installed and `v0.3.0` the latest release, show the bar, type `update`, and press Enter on "Check for quickbar updates" (subtitle "quickbar 0.3.0"). | The footer says "quickbar 0.3.0 is up to date." and the bar stays open. |
+| 2 | Right-click the tray icon. Choose "Check for updates". | The item sits above "Quit". A balloon with an information icon says "quickbar 0.3.0 is up to date." |
+| 3 | Turn the network off (airplane mode), then run the command again. | The footer says "Could not check for updates: " and a reason, and the bar stays open. Turn the network back on. |
+| 4 | Run `quickbar-portable.exe` of a version older than the latest release (or with a lowered version, as above) and run the command. | The footer says "quickbar <new> is available. This copy is portable: get the new one from the Releases page." Nothing downloads or installs; no `%LOCALAPPDATA%\dev.quickbar.app\update\` folder appears. |
+| 5 | With the older installed build, start quickbar and keep the bar open for two minutes. Then hide it. | Within a minute of start the log has "update check: quickbar <new> is available. It installs when the bar closes." While the bar is open nothing installs. Within 30 seconds of hiding it, quickbar exits, the installer runs with no window, and quickbar starts again by itself. A balloon with an information icon says "quickbar was updated to <new>." SmartScreen does not ask. |
+| 6 | After row 5, open the tray menu, type a recent query, and open `settings.json`. | Settings, learned picks (`usage.json`), and "Launch at login" (Task Manager, Startup apps) are as before. `%LOCALAPPDATA%\dev.quickbar.app\update\` is gone. The command now says "quickbar <new> is up to date." |
+| 7 | Repeat row 5 but run the command instead of waiting a minute. | The footer says "quickbar <new> is available. It installs when the bar closes." Running it again before hiding the bar gives the same answer. The install follows when the bar hides. |
+| 8 | Set `"autoUpdate": false`, quit and start quickbar, wait five minutes. | The log says "automatic false" and has no "update check" line. The command still checks and answers. Set it back to `true`. |
+| 9 | Read the log after rows 1 to 8. | Update lines name versions, the GitHub addresses, and errors only: no file contents, clipboard text, or search text. |
+| 10 | Run a development build (`npm run tauri dev`) and run the command. | The footer says "Updates are off in development builds." and the log has no "update check" line. |
+| 11 | Hold Alt+Space in another program and start quickbar (QB-7 row 14). | The hotkey balloon still has the warning icon. |
+
+## QB-21 Everything
+
+Install Everything 1.4 from voidtools (free) with the "Everything Service" option and keep it running. Before row 1, create `D:\Proiecte\buget-2026.xlsx` (no D: drive: use `C:\Proiecte`, any folder outside Desktop, Documents, and Downloads) and `Documents\raport-qb21.docx`, and keep `useEverything` at its default (`true`).
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Press Alt+Space and type `buget-2026`. | Within about a second `buget-2026.xlsx` is listed with the subtitle `D:\Proiecte`, among the other results by how well it matches. |
+| 2 | Press Enter. | The bar hides and the file opens in its app. |
+| 3 | Show the bar, type `buget-2026`, press Shift+Enter. | File Explorer opens `D:\Proiecte` with the file selected. |
+| 4 | Type `raport-qb21`. | `raport-qb21.docx` is listed once, with the subtitle `~\Documents`, not twice. |
+| 5 | Type `notepad.exe`, then the name of a file inside a `node_modules` folder on another drive, if you have one. | No file row from `C:\Windows` or from a `node_modules` folder (the Notepad app may still be listed). |
+| 6 | Quit Everything (tray icon, Exit). Show the bar and type `buget-2026`, then `raport-qb21`. | `buget-2026.xlsx` is not listed and no error is shown; `raport-qb21.docx` is still listed. The log has one line "Everything not available: " and a reason. |
+| 7 | Start Everything again, wait 10 seconds, show the bar and type `buget 2026`. | Within about a second the file is listed again, without restarting quickbar. The log has "Everything available". |
+| 8 | Set `"useEverything": false`, quit and start quickbar, type `buget-2026`. | The file is not listed, and the log has no Everything line since the start. Set it back to `true` and restart quickbar. |
+| 9 | Open Everything's window and its search history (the arrow at the right of its search box, or Tools, Options, History). | quickbar's queries are not in the history. If they are, note it so the README can say so. |
+| 10 | Start Everything as administrator without its service (Tools, Options, uncheck "Everything Service", then run it elevated), and type `buget-2026` in quickbar. | Only own-index files are listed, with no error; the log has "Everything not available: " once. Turn the service back on afterwards. |
+| 11 | Read the log after rows 1 to 10. | The Everything lines are only "Everything available" and "Everything not available: <reason>": no query text and no path. Typing and showing the bar feel as instant as before. |
+| 12 | Type `buget-2026`. Save a new file `D:\Proiecte\buget-2026-nou.xlsx`, wait 10 seconds, type `buget-2026` again. Delete that file, wait 10 seconds, type `buget-2026` again. | Within about a second of the second search the new file is listed, and within about a second of the third it is gone. |
+| 13 | Type `desktop`, then `pagefile`, then `ssh`, then `id_rsa` (with a key in `~\.ssh`). | No `desktop.ini`, `pagefile.sys`, `.ssh` or `.ssh\id_rsa` row (Everything finds them; quickbar leaves hidden, system and dot-named items out, and everything inside a dot-named folder, as its own index does). |

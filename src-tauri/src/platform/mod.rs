@@ -2,6 +2,7 @@
 //! fallback elsewhere so Linux builds and tests run.
 
 pub mod apps;
+pub mod everything;
 pub mod icons;
 
 use std::process::Command;
@@ -9,6 +10,7 @@ use std::process::Command;
 pub mod files;
 pub mod power;
 pub mod shell;
+pub mod windows;
 
 /// A command that opens no console window.
 #[cfg(windows)]
@@ -27,3 +29,4 @@ pub fn command(program: &str) -> Command {
 }
 
 pub mod clipboard;
+pub mod update;

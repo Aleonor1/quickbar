@@ -1,7 +1,7 @@
 ---
 id: QB-19
 title: Switch to an open window by name
-status: To Do
+status: In Progress
 effort: HIGH
 epic: EPIC-2
 depends_on: []
@@ -63,3 +63,5 @@ Window rows use the existing row component. The subtitle format is `Window · <e
 On Windows, after installing the build of this head: the manual-test rows of this story.
 
 ## Delivery log
+
+- 2026-12-16 impl-QB-19: In Progress on branch `story/QB-19-window-switcher` from `epic/EPIC-2-quickbar-v2` at 1eb2a8c (standing approval of Aleonor1 for this build).

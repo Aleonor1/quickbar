@@ -3,6 +3,7 @@
 //! every text the user sees. No I/O here: the shell makes the requests,
 //! writes the installer, and starts it.
 
+use std::ffi::OsStr;
 use std::fmt;
 
 use serde::Deserialize;
@@ -10,6 +11,8 @@ use sha2::{Digest, Sha256};
 
 /// The only address the update check asks.
 pub const API_URL: &str = "https://api.github.com/repos/Aleonor1/quickbar/releases/latest";
+/// The host the API answer must come from, after any redirect.
+pub const API_HOST: &str = "api.github.com";
 /// The only place an installer is downloaded from.
 pub const DOWNLOAD_PREFIX: &str = "https://github.com/Aleonor1/quickbar/releases/download/";
 /// The release asset that installs quickbar.
@@ -66,9 +69,11 @@ impl fmt::Display for Version {
     }
 }
 
-/// The version of this build.
-pub fn current() -> Version {
-    Version::parse(crate::version()).unwrap_or_default()
+/// The version of this build, `None` when the package version is not three
+/// numbers (a pre-release such as `0.4.0-rc.1`). No updater runs then: there
+/// is nothing to compare a release with.
+pub fn current() -> Option<Version> {
+    Version::parse(crate::version())
 }
 
 /// What the update check reads from GitHub's `releases/latest` answer.
@@ -203,6 +208,25 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// Whether `bytes` are the installer `install` describes: its length and its
+/// SHA-256. The shell checks the file again through a locked handle right
+/// before it starts it.
+pub fn is_verified(bytes: &[u8], install: &Install) -> bool {
+    bytes.len() as u64 == install.size && sha256_hex(bytes) == install.sha256
+}
+
+/// Refuses the answer to `url` when redirects brought it from `host` and
+/// `url` is the API: that answer decides what to install, so it comes from
+/// `API_HOST` only. An installer may come from any https host GitHub
+/// redirects to: its length and SHA-256 decide.
+pub fn accept_answer_from(url: &str, host: Option<&str>) -> Result<(), String> {
+    if url != API_URL || host == Some(API_HOST) {
+        return Ok(());
+    }
+    let host = host.unwrap_or("an address without a host");
+    Err(format!("the answer came from {host}, not {API_HOST}"))
+}
+
 /// An https GET the shell performs.
 pub trait Http {
     /// The body of `url`, refused when it is longer than `max_bytes`.
@@ -223,6 +247,11 @@ impl Updater {
             installed,
             skipped: Vec::new(),
         }
+    }
+
+    /// The version this updater compares releases with.
+    pub fn current(&self) -> Version {
+        self.current
     }
 
     /// Asks GitHub for the latest release and decides about it. `Err` is the
@@ -322,14 +351,15 @@ pub fn installer_args(current: Version) -> String {
     format!("/S /UPDATE /R /ARGS {UPDATED_FROM}{current}")
 }
 
-/// The version quickbar was updated from, when its arguments say so.
+/// The version quickbar was updated from, when its arguments say so. An
+/// argument that is not Unicode is passed over.
 pub fn updated_from<I, S>(args: I) -> Option<Version>
 where
     I: IntoIterator<Item = S>,
-    S: AsRef<str>,
+    S: AsRef<OsStr>,
 {
     args.into_iter()
-        .find_map(|arg| Version::parse(arg.as_ref().strip_prefix(UPDATED_FROM)?))
+        .find_map(|arg| Version::parse(arg.as_ref().to_str()?.strip_prefix(UPDATED_FROM)?))
 }
 
 /// When the automatic check runs: `FIRST_CHECK_SECS` after start, then
@@ -374,6 +404,7 @@ impl Schedule {
 mod tests {
     use super::*;
     use std::cell::RefCell;
+    use std::ffi::OsString;
 
     /// A `releases/latest` answer recorded from GitHub (v0.2.0, which has no
     /// assets), with tag v0.3.1 and the two assets `release.yml` uploads in
@@ -454,6 +485,22 @@ mod tests {
         }
     }
 
+    /// An argument that is not valid Unicode, as Windows or Unix can pass it.
+    fn not_unicode() -> OsString {
+        #[cfg(windows)]
+        let arg = {
+            use std::os::windows::ffi::OsStringExt;
+            OsString::from_wide(&[0xD800])
+        };
+        #[cfg(not(windows))]
+        let arg = {
+            use std::os::unix::ffi::OsStringExt;
+            OsString::from_vec(vec![0xff])
+        };
+        assert!(arg.to_str().is_none());
+        arg
+    }
+
     // AC 1: versions.
 
     #[test]
@@ -492,14 +539,21 @@ mod tests {
             "V1.2.3",
             " 1.2.3",
             "99999999999999999999.0.0",
+            "0.4.0-rc.1",
         ] {
             assert_eq!(Version::parse(bad), None, "{bad:?}");
         }
     }
 
     #[test]
-    fn the_current_version_is_the_package_version() {
-        assert_eq!(current().to_string(), crate::version());
+    fn the_current_version_is_the_package_version_when_it_is_a_release_version() {
+        // A package version such as 0.4.0-rc.1 gives None, and then no
+        // updater runs: nothing falls back to 0.0.0.
+        assert_eq!(current(), Version::parse(crate::version()));
+        assert_eq!(
+            current().map(|version| version.to_string()),
+            Some(crate::version().to_string())
+        );
     }
 
     // AC 2: the recorded GitHub answer.
@@ -834,6 +888,35 @@ mod tests {
         );
     }
 
+    #[test]
+    fn an_installer_on_disk_is_verified_by_its_length_and_sha256() {
+        let install = abc_install("0.3.1");
+        assert!(is_verified(b"abc", &install));
+        for changed in [&b"abd"[..], b"ab", b"abcd", b""] {
+            assert!(!is_verified(changed, &install), "{changed:?}");
+        }
+    }
+
+    #[test]
+    fn the_api_answer_must_come_from_the_api_host() {
+        assert_eq!(API_HOST, "api.github.com");
+        assert_eq!(accept_answer_from(API_URL, Some("api.github.com")), Ok(()));
+        assert_eq!(
+            accept_answer_from(API_URL, Some("evil.example")),
+            Err("the answer came from evil.example, not api.github.com".into())
+        );
+        assert_eq!(
+            accept_answer_from(API_URL, None),
+            Err("the answer came from an address without a host, not api.github.com".into())
+        );
+        // An installer may come from GitHub's download host: its length and
+        // SHA-256 decide.
+        assert_eq!(
+            accept_answer_from(SETUP_URL, Some("release-assets.githubusercontent.com")),
+            Ok(())
+        );
+    }
+
     // AC 5: installer arguments, the schedule, and the texts.
 
     #[test]
@@ -852,13 +935,15 @@ mod tests {
         assert_eq!(updated_from(["quickbar.exe"]), None);
         assert_eq!(updated_from(["--autostart", "--updated-from"]), None);
         assert_eq!(updated_from(["--updated-from=soon"]), None);
-        // What `std::env::args` gives.
+        // What `std::env::args_os` gives: an argument that is not Unicode
+        // is passed over, not a panic.
         let args = vec![
-            String::from("quickbar.exe"),
-            String::from("--updated-from=0.2.9"),
+            OsString::from("quickbar.exe"),
+            not_unicode(),
+            OsString::from("--updated-from=0.2.9"),
         ];
         assert_eq!(updated_from(args), Some(v("0.2.9")));
-        assert_eq!(updated_from(Vec::<String>::new()), None);
+        assert_eq!(updated_from(vec![not_unicode()]), None);
         assert_eq!(installer_file(v("0.3.1")), "quickbar-setup-0.3.1.exe");
     }
 
@@ -928,6 +1013,7 @@ mod tests {
     fn the_answer_to_a_check_names_the_version() {
         let updater = Updater::new(v("0.3.0"), true);
         let new = v("0.3.1");
+        assert_eq!(updater.current(), v("0.3.0"));
         assert_eq!(updater.answer(&Decision::UpToDate), up_to_date(v("0.3.0")));
         assert_eq!(
             updater.answer(&Decision::Install(abc_install("0.3.1"))),

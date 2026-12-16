@@ -41,6 +41,7 @@ mod windows {
 
     use quickbar_core::update::{self, Decision, Http, Install, Schedule, Updater, Version};
     use tauri::{AppHandle, Manager};
+    use ureq::ResponseExt;
 
     /// Where the answer to one command or tray check goes.
     type Reply = Sender<Result<String, String>>;
@@ -61,8 +62,14 @@ mod windows {
         if let Err(e) = cleanup(&dir) {
             log::warn!("remove {}: {e}", dir.display());
         }
-        let current = update::current();
-        if update::updated_from(std::env::args()).is_some() {
+        let Some(current) = update::current() else {
+            log::warn!(
+                "updater off: quickbar {} is not a release version",
+                quickbar_core::version()
+            );
+            return;
+        };
+        if update::updated_from(std::env::args_os()).is_some() {
             log::info!("updated to quickbar {current}");
             crate::platform::shell::notify_info("quickbar", &update::updated(current));
         }
@@ -106,7 +113,7 @@ mod windows {
         mut schedule: Schedule,
         mut updater: Updater,
     ) {
-        let http = Ureq::new();
+        let http = Ureq::new(updater.current());
         loop {
             let now = unix_now();
             if schedule.due(now) {
@@ -173,7 +180,8 @@ mod windows {
             }
         }
         log::info!("starting the quickbar {version} installer");
-        match start_installer(&path, update::current()) {
+        let current = updater.current();
+        match start_verified(&path, install, || start_installer(&path, current)) {
             Ok(()) => app.exit(0),
             Err(e) => log::error!("start {}: {e}", path.display()),
         }
@@ -218,12 +226,63 @@ mod windows {
         std::env::temp_dir().join("quickbar-update")
     }
 
-    /// Writes the verified `body` as the installer of `version` in `dir`.
+    /// Writes the verified `body` as the installer of `version` in a folder
+    /// made afresh at `dir`: a folder or a file someone else made there is
+    /// never reused.
     fn write_installer(dir: &Path, version: Version, body: &[u8]) -> io::Result<PathBuf> {
-        fs::create_dir_all(dir)?;
+        use std::io::Write;
+
+        cleanup(dir)?;
+        fs::create_dir(dir)?;
         let path = dir.join(update::installer_file(version));
-        fs::write(&path, body)?;
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)?
+            .write_all(body)?;
         Ok(path)
+    }
+
+    /// `FILE_SHARE_READ`: while the handle is open, others may read and run
+    /// the file, but not write, rename, or delete it.
+    const FILE_SHARE_READ: u32 = 0x1;
+
+    /// Opens `path` for reading with `FILE_SHARE_READ` only.
+    fn open_locked(path: &Path) -> io::Result<fs::File> {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(path)
+    }
+
+    /// Opens the installer at `path` so no one can change it, checks its
+    /// length and SHA-256 again through that handle, and calls `start` while
+    /// the handle is open. A file that changed after it was verified is not
+    /// started.
+    fn start_verified(
+        path: &Path,
+        install: &Install,
+        start: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
+        use std::io::Read;
+
+        let file = open_locked(path).map_err(|e| format!("open {}: {e}", path.display()))?;
+        let mut bytes = Vec::new();
+        (&file)
+            .take(install.size + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("read {}: {e}", path.display()))?;
+        if !update::is_verified(&bytes, install) {
+            return Err(format!(
+                "the quickbar {} installer changed after it was verified, so it was not started",
+                install.version
+            ));
+        }
+        let started = start();
+        drop(file);
+        started
     }
 
     /// Removes `dir` and whatever an earlier run left in it.
@@ -276,11 +335,11 @@ mod windows {
 
     /// https GETs through ureq: SChannel with the Windows certificate store,
     /// https only (redirects included), `quickbar/<version>` as User-Agent,
-    /// 10 s to connect, 120 s to read.
+    /// 10 s to connect, 120 s for each read.
     struct Ureq(ureq::Agent);
 
     impl Ureq {
-        fn new() -> Self {
+        fn new(current: Version) -> Self {
             use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
             let tls = TlsConfig::builder()
                 .provider(TlsProvider::NativeTls)
@@ -288,10 +347,9 @@ mod windows {
                 .build();
             let config = ureq::Agent::config_builder()
                 .https_only(true)
-                .user_agent(format!("quickbar/{}", update::current()))
+                .user_agent(format!("quickbar/{current}"))
                 .timeout_connect(Some(Duration::from_secs(10)))
-                .timeout_recv_response(Some(Duration::from_secs(120)))
-                .timeout_recv_body(Some(Duration::from_secs(120)))
+                .timeout_per_read(Some(Duration::from_secs(120)))
                 .tls_config(tls)
                 .build();
             Ureq(config.into())
@@ -305,6 +363,7 @@ mod windows {
                 request = request.header("Accept", "application/vnd.github+json");
             }
             let mut response = request.call().map_err(|e| e.to_string())?;
+            update::accept_answer_from(url, response.get_uri().host())?;
             response
                 .body_mut()
                 .with_config()
@@ -370,6 +429,146 @@ mod windows {
             cleanup(&dir).unwrap();
         }
 
+        /// A folder of its own in temp for the test `name`.
+        fn test_dir(name: &str) -> PathBuf {
+            std::env::temp_dir().join(format!(
+                "quickbar-update-test-{}-{name}",
+                std::process::id()
+            ))
+        }
+
+        fn abc_install() -> Install {
+            Install {
+                version: version("0.3.1"),
+                url: URL.into(),
+                size: 3,
+                sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into(),
+            }
+        }
+
+        #[test]
+        fn the_installer_is_written_to_a_folder_made_afresh() {
+            let dir = test_dir("afresh");
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("other.exe"), b"left over").unwrap();
+            fs::write(dir.join("quickbar-setup-0.3.1.exe"), b"planted").unwrap();
+            let path = write_installer(&dir, version("0.3.1"), b"abc").unwrap();
+            assert_eq!(fs::read(&path).unwrap(), b"abc");
+            assert!(!dir.join("other.exe").exists());
+            cleanup(&dir).unwrap();
+        }
+
+        #[test]
+        fn an_installer_changed_after_it_was_verified_is_not_started() {
+            let dir = test_dir("changed");
+            let install = abc_install();
+            for changed in [&b"abd"[..], b"abcd", b"ab"] {
+                let path = write_installer(&dir, install.version, b"abc").unwrap();
+                fs::write(&path, changed).unwrap();
+                let mut started = false;
+                let result = start_verified(&path, &install, || {
+                    started = true;
+                    Ok(())
+                });
+                assert_eq!(
+                    result,
+                    Err(
+                        "the quickbar 0.3.1 installer changed after it was verified, so it was not started"
+                            .into()
+                    )
+                );
+                assert!(!started, "{changed:?}");
+            }
+            cleanup(&dir).unwrap();
+        }
+
+        #[test]
+        fn while_it_starts_the_installer_cannot_be_changed_renamed_or_removed() {
+            let dir = test_dir("locked");
+            let install = abc_install();
+            let path = write_installer(&dir, install.version, b"abc").unwrap();
+            let moved = dir.join("moved.exe");
+            let result = start_verified(&path, &install, || {
+                assert!(fs::write(&path, b"abd").is_err());
+                assert!(fs::OpenOptions::new().append(true).open(&path).is_err());
+                assert!(fs::remove_file(&path).is_err());
+                assert!(fs::rename(&path, &moved).is_err());
+                // Reading, which starting it needs, is still allowed.
+                assert_eq!(fs::read(&path).unwrap(), b"abc");
+                Ok(())
+            });
+            assert_eq!(result, Ok(()));
+            // The handle is closed once it returns.
+            fs::remove_file(&path).unwrap();
+            cleanup(&dir).unwrap();
+        }
+
+        #[test]
+        fn a_start_that_fails_is_reported() {
+            let dir = test_dir("fails");
+            let install = abc_install();
+            let path = write_installer(&dir, install.version, b"abc").unwrap();
+            let result =
+                start_verified(
+                    &path,
+                    &install,
+                    || Err("ShellExecuteW failed with 2".into()),
+                );
+            assert_eq!(result, Err("ShellExecuteW failed with 2".into()));
+            cleanup(&dir).unwrap();
+            assert!(start_verified(&path, &install, || Ok(())).is_err());
+        }
+
+        #[test]
+        fn shell_execute_starts_a_program_while_the_lock_is_held() {
+            // A harmless program in place of the installer: whoami rejects
+            // the installer's arguments and exits.
+            let dir = test_dir("shell-execute");
+            cleanup(&dir).unwrap();
+            fs::create_dir(&dir).unwrap();
+            let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+            let path = dir.join("quickbar-setup-0.3.1.exe");
+            fs::copy(system.join("whoami.exe"), &path).unwrap();
+            let lock = open_locked(&path).unwrap();
+            assert_eq!(start_installer(&path, version("0.3.0")), Ok(()));
+            drop(lock);
+            // whoami may still hold its file for a moment after it starts.
+            for _ in 0..50 {
+                if cleanup(&dir).is_ok() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+
+        #[test]
+        fn the_client_waits_10_s_to_connect_and_120_s_for_each_read() {
+            let client = Ureq::new(version("0.3.0"));
+            let config = client.0.config();
+            assert!(config.https_only());
+            assert_eq!(config.timeouts().connect, Some(Duration::from_secs(10)));
+            assert_eq!(config.timeout_per_read(), Some(Duration::from_secs(120)));
+            // No total budget for the body or the headers: a slow line still
+            // finishes, as long as each read makes progress.
+            assert_eq!(config.timeouts().recv_body, None);
+            assert_eq!(config.timeouts().recv_response, None);
+            assert_eq!(config.timeouts().global, None);
+        }
+
+        #[test]
+        fn an_api_answer_redirected_to_another_host_is_refused() {
+            let api: ureq::http::Uri = API_URL.parse().unwrap();
+            assert_eq!(update::accept_answer_from(API_URL, api.host()), Ok(()));
+            let moved: ureq::http::Uri =
+                "https://example.com/repos/Aleonor1/quickbar/releases/latest"
+                    .parse()
+                    .unwrap();
+            assert_eq!(
+                update::accept_answer_from(API_URL, moved.host()),
+                Err("the answer came from example.com, not api.github.com".into())
+            );
+        }
+
         #[test]
         fn the_update_folder_is_in_temp_and_a_test_binary_is_not_installed() {
             assert_eq!(update_dir(), std::env::temp_dir().join("quickbar-update"));
@@ -385,7 +584,8 @@ mod windows {
         #[test]
         #[ignore = "asks the live GitHub API; run by hand"] // hygiene-allow: QB-22 AC 7 asks for this live check, run by hand only
         fn the_live_answer_of_this_repository_parses() {
-            let body = Ureq::new().get(API_URL, API_MAX_BYTES).unwrap();
+            let current = update::current().unwrap();
+            let body = Ureq::new(current).get(API_URL, API_MAX_BYTES).unwrap();
             let release = Release::parse(&body).unwrap();
             assert!(Version::parse(&release.tag).is_some(), "{}", release.tag);
         }

@@ -1,7 +1,7 @@
 ---
 id: QB-24
 title: Close the epic review's Minor findings of EPIC-2
-status: In Review
+status: Done
 type: bug
 severity: P3
 effort: SMALL
@@ -53,3 +53,4 @@ None.
 
 * 2026-12-16 coordinator: story written from the EPIC-2 epic review (F2 to F4, Minor), under the human's EPIC-2 approval "Aprob și construiește"; each item fixes a Minor finding and adds no behaviour.
 * 2026-12-16 impl-QB-24: implemented on story/QB-24-epic-review-minors, gates green (diff coverage 100%), local PR #27 open against epic/EPIC-2-quickbar-v2, In Review.
+* 2026-12-16 coordinator: merged into epic/EPIC-2-quickbar-v2 as 71a9aed after qa PASS and review PASS at 7a0c5f1 (threads 1 and 2 resolved) and Windows CI run 49790171812 green on ee404ee (shell 33 passed 1 ignored, core 350; 7a0c5f1 changes only doc text).

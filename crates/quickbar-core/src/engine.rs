@@ -245,11 +245,15 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::apps::AppsProvider;
+    use crate::calc::CalcProvider;
     use crate::clipboard::ClipboardProvider;
     use crate::commands::CommandsProvider;
+    use crate::files::FileProvider;
     use crate::item::Kind;
     use crate::matcher::{score, Match, Target, Tier};
     use crate::provider::tests::item;
+    use crate::system::SystemProvider;
     use crate::tests::temp_dir;
     use crate::web::WebProvider;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -737,6 +741,35 @@ mod tests {
             ..Settings::default()
         });
         assert_eq!(ids(&engine.search("")), empty_bar[..5]);
+    }
+
+    // QB-18 journey J9 in the core: registered as the shell registers them,
+    // only the clipboard lists on the empty bar, above the recent items.
+    #[test]
+    fn the_providers_the_shell_registers_list_the_copies_first_on_the_empty_bar() {
+        let settings = Settings::default();
+        let mut engine = Engine::new(settings.clone());
+        engine.add_provider(Box::new(CommandsProvider::new()));
+        engine.add_provider(Box::new(SystemProvider::new()));
+        let web = WebProvider::new(&settings.web_search_name, &settings.web_search_url);
+        engine.add_provider(Box::new(web));
+        let clipboard = ClipboardProvider::new(settings.clipboard_history_size, Box::new(|| 1))
+            .on_empty_bar(settings.clipboard_on_empty_bar);
+        let clipboard = Arc::new(clipboard);
+        engine.add_provider(Box::new(Arc::clone(&clipboard)));
+        engine.add_provider(Box::new(Arc::new(AppsProvider::new())));
+        let files = FileProvider::new(Box::new(|| 1), None);
+        engine.add_provider(Box::new(Arc::new(files)));
+        engine.add_provider(Box::new(CalcProvider));
+        assert!(engine.search("").is_empty());
+
+        engine.search("quit");
+        assert!(matches!(run(&engine, "cmd:quit", 10), Outcome::Run { .. }));
+        for text in ["alpha", "beta"] {
+            clipboard.push(text);
+        }
+        let titles: Vec<String> = engine.search("").into_iter().map(|i| i.title).collect();
+        assert_eq!(titles, ["beta", "alpha", "Quit quickbar"]);
     }
 
     #[test]

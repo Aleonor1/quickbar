@@ -95,6 +95,7 @@ impl Candidate {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::clipboard::ClipboardProvider;
     use crate::commands::CommandsProvider;
     use crate::item::Kind;
     use crate::matcher::{score, Target};
@@ -164,44 +165,22 @@ pub(crate) mod tests {
         assert_eq!(One.lookup("one:notepad", "note"), None);
     }
 
-    /// Lists Notepad on the empty bar.
-    struct Listing;
-
-    impl Provider for Listing {
-        fn id(&self) -> &'static str {
-            "listing"
-        }
-
-        fn search(&self, _query: &Query, _out: &mut Vec<Candidate>) {}
-
-        fn empty(&self, out: &mut Vec<Candidate>) {
-            let action = Action::Open {
-                target: "notepad".into(),
-            };
-            out.push(Candidate::new(
-                item("listing:notepad", "Notepad"),
-                action,
-                BY_ID,
-            ));
-        }
-    }
-
     #[test]
-    fn a_provider_lists_nothing_on_the_empty_bar_unless_it_says_what() {
+    fn a_provider_lists_nothing_on_the_empty_bar_by_default() {
         let mut out = Vec::new();
         One.empty(&mut out);
         assert!(out.is_empty());
-        Listing.empty(&mut out);
-        assert_eq!(out.len(), 1);
-        assert_eq!(out[0].item.id, "listing:notepad");
     }
 
     #[test]
     fn a_shared_provider_lists_on_the_empty_bar_like_the_provider_it_shares() {
-        let shared: Box<dyn Provider> = Box::new(Arc::new(Listing));
+        let clipboard = Arc::new(ClipboardProvider::new(10, Box::new(|| 1)).on_empty_bar(10));
+        clipboard.push("alpha");
+        let shared: Arc<dyn Provider> = clipboard.clone();
+        let boxed: Box<dyn Provider> = Box::new(shared);
         let (mut found, mut expected) = (Vec::new(), Vec::new());
-        shared.empty(&mut found);
-        Listing.empty(&mut expected);
+        boxed.empty(&mut found);
+        Provider::empty(&*clipboard, &mut expected);
         assert_eq!(found, expected);
         assert_eq!(found.len(), 1);
     }

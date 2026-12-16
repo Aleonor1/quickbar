@@ -895,6 +895,17 @@ mod tests {
         assert_eq!(newest.id.get(), Some(&text_id(provider.id_key, "alpha")));
     }
 
+    #[test]
+    fn an_item_pushed_into_a_bare_history_gets_its_id_when_listed() {
+        let mut history = ClipboardHistory::new(3);
+        history.push("alpha", NOW);
+        let item = history.items().next().unwrap();
+        assert_eq!(item.id.get(), None);
+        let listed = candidate(item, 7, NOW, BY_ID);
+        assert_eq!(listed.item.id, text_id(7, "alpha"));
+        assert_eq!(item.id.get(), Some(&listed.item.id));
+    }
+
     // QB-18 criterion 3, through the engine the shell uses.
     #[test]
     fn executing_an_empty_bar_clip_copies_its_full_text_and_records_no_usage() {

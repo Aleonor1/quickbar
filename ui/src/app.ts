@@ -99,6 +99,11 @@ export function mountApp(root: HTMLElement, backend: Backend): void {
     const row = options[index];
     if (row) {
       input.setAttribute("aria-activedescendant", row.id);
+      // The first option of a group brings its header into view too (QB-23), so index 0 shows the list's top.
+      const members = row.parentElement;
+      if (members?.getAttribute("role") === "group" && row.previousElementSibling === null) {
+        members.previousElementSibling?.scrollIntoView({ block: "nearest" });
+      }
       row.scrollIntoView({ block: "nearest" });
     } else {
       input.removeAttribute("aria-activedescendant");

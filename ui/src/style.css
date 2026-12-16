@@ -28,6 +28,8 @@ body {
   overflow: hidden;
 }
 .panel {
+  display: flex;
+  flex-direction: column;
   margin: 8px;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -55,7 +57,24 @@ body {
 .search::-webkit-search-cancel-button {
   display: none;
 }
+/* Below the launcher's 480 px, as at 150% webview zoom (320 px), the panel is never taller than the
+   window (the viewport less the margin and border), so the list scrolls and the footer stays in (QB-23). */
+@media (max-height: 479px) {
+  .panel {
+    max-height: calc(100vh - 18px);
+  }
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.search,
+.footer {
+  flex: none;
+}
 .results {
+  min-height: 0;
   max-height: calc(8 * 48px);
   margin: 0;
   padding: 0;

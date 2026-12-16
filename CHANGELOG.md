@@ -4,6 +4,7 @@ All notable changes to quickbar. Versions follow semver.
 
 ## [Unreleased]
 
+- QB-18 The last copies under the bar: with nothing typed, the bar lists your 10 newest copied texts in a "Clipboard" group right under the box, above your recent items ("Recent"); a click or Enter puts the text back on the clipboard and hides the bar. `clipboardOnEmptyBar` in `settings.json` sets how many (0 hides them, for example while sharing your screen). The history stays in memory only.
 - QB-22 Automatic updates: an installed quickbar checks GitHub Releases a minute after it starts and then daily, downloads a newer `quickbar-setup.exe`, installs it only when its SHA-256 matches GitHub's digest, silently and while the bar is hidden, then restarts and says which version now runs. "Check for quickbar updates" (type `update`) and the tray item "Check for updates" check on demand; a portable copy is only told about the new version; `autoUpdate: false` turns the automatic check off.
 
 ## [0.2.0] - 2026-12-14

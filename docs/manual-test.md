@@ -141,6 +141,18 @@ Files and folders under Desktop, Documents, and Downloads (or `fileRoots`). The 
 | 7 | Set `"clipboardHistorySize": 3` in `settings.json` and restart quickbar. Copy five different texts, then show the bar and type `clip`. | Only the newest three texts are listed. Set it back to `50`. |
 | 8 | Quit quickbar, start it again, show the bar and type `clip`. | The earlier history is gone (it lives in memory only). Search `%APPDATA%\dev.quickbar.app\` and the log folder for a text you copied: it is nowhere. |
 
+## QB-18 Clipboard under the bar
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Copy three different texts in any app (for example "alpha", "beta", "gamma"), waiting a second between copies, after running at least one app from the bar. Press Alt+Space. | Under the box a "Clipboard" header lists the three texts, newest first ("gamma" at the top, selected), each with the clipboard glyph and a subtitle like "5 characters · copied just now"; a "Recent" header below lists the recent items. Copy twelve more texts and show the bar again: at most 10 copies are listed. |
+| 2 | Click "beta" (or press Down to it and Enter). The bar hides. Paste into a text editor with Ctrl+V. | "beta" is pasted. Show the bar again: "beta" is now the first copy, listed once. |
+| 3 | In PowerShell run `Start-Sleep 3; Set-Clipboard 'delta'` and press Alt+Space at once, leaving the bar empty. | Within a few seconds "delta" appears at the top of the Clipboard group by itself, without typing. |
+| 4 | Press Down from the last copy, then Up from the first row. | Down moves into the Recent group, skipping its header; Up from the first row wraps to the last row. The list scrolls when there are more than 8 rows, and the bar never grows taller than 8 rows. |
+| 5 | In a password manager that supports clipboard exclusion (for example KeePass or Bitwarden), copy a password. Show the bar. | The password is not listed under Clipboard. |
+| 6 | Set `"clipboardOnEmptyBar": 0` in `settings.json`, restart quickbar, copy a text, and show the bar. | No Clipboard group and no headers: only the recent items. Typing `clip` still lists the copy. Set it back to `10` (or remove the key) and restart. |
+| 7 | Copy a single space (for example in Notepad), quit quickbar, start it again, and show the bar before copying anything else. | Only the recent items are listed, with no header (quickbar reads the clipboard once at start, and a space is not kept). Search `%APPDATA%\dev.quickbar.app\` and the log folder for a text you copied: it is nowhere. |
+
 ## QB-15 App icons
 
 Delete `%LOCALAPPDATA%\dev.quickbar.app\icons\` before row 1 to test a first start.

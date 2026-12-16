@@ -48,8 +48,10 @@ test("after a run, clearing the query lists the item first as recent", async ({ 
   await expect(page.getByRole("option").nth(1)).toBeVisible();
   await search.press("Escape");
   await expect(search).toHaveValue("");
-  await expect(page.getByRole("option")).toHaveCount(1);
-  await expect(page.getByRole("option").first()).toHaveText(/Google Chrome/);
+  // Under the copies (QB-18), in the Recent group.
+  const recent = page.getByRole("group", { name: "Recent" }).getByRole("option");
+  await expect(recent).toHaveCount(1);
+  await expect(recent.first()).toHaveText(/Google Chrome/);
 });
 
 test("a long title is cut with an ellipsis inside its 48 px row", async ({ page }) => {

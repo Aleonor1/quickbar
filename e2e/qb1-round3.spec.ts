@@ -75,9 +75,10 @@ test("after a run hides the window, Enter waits for the next show, then runs row
   await expect(search).toBeFocused();
   await expect(page.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
   await search.press("Enter");
+  // Row 0 of the empty bar is the newest copy (QB-18).
   await expect.poll(() => calls(page, "execute")).toEqual([
     ["app:chrome", false],
-    ["app:chrome", false],
+    ["clip:invoice", false],
   ]);
 });
 
@@ -169,10 +170,11 @@ test("Escape hides, a new show, then Enter runs row 0", async ({ page }) => {
   await search.press("Escape");
   await expect.poll(() => calls(page, "hide")).toHaveLength(2);
   await page.evaluate(() => window.__quickbarDemo!.emit("shown"));
-  await expect(page.getByRole("option").first()).toHaveText(/Visual Studio Code/);
+  // Row 0 of the empty bar is the newest copy (QB-18).
+  await expect(page.getByRole("option").first()).toHaveText(/Invoice 2024-118/);
   await search.press("Enter");
   await expect.poll(() => calls(page, "execute")).toEqual([
     ["app:code", false],
-    ["app:code", false],
+    ["clip:invoice", false],
   ]);
 });

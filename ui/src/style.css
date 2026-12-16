@@ -1,5 +1,5 @@
 /* Sizes match the constants in app.ts: input 56, rows 48 (8 visible),
-   footer 28, panel border 1 and margin 8. */
+   group headers 24, footer 28, panel border 1 and margin 8. */
 :root {
   color-scheme: light dark;
   font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
@@ -74,6 +74,19 @@ body {
 .row[aria-selected="true"] {
   background: var(--selected);
   box-shadow: inset 3px 0 var(--accent);
+}
+/* The empty bar's Clipboard and Recent groups; a header is aligned with the
+   row text (16 px padding, 24 px glyph, 12 px gap). */
+.group-rows {
+  margin: 0;
+  padding: 0;
+}
+.group-header {
+  height: 24px;
+  padding: 0 16px 0 52px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 24px;
 }
 .glyph {
   display: grid;

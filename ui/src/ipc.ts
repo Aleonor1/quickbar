@@ -97,7 +97,7 @@ function clip(id: string, text: string, age: string): DemoEntry {
   return entry(id, "clipboard", text, `${text.length} characters · copied ${age}`);
 }
 
-/** Clipboard history samples, newest first; only a "clip" query lists them, as in the core. */
+/** Clipboard history samples, newest first; a "clip" query lists them, and the empty bar the newest 10, as in the core. */
 export const DEMO_CLIPS: DemoEntry[] = [
   clip("clip:invoice", "Invoice 2024-118 total 1250 EUR", "2 min ago"),
   clip("clip:ssh", "ssh deploy@build.example.com", "1 h ago"),
@@ -115,6 +115,9 @@ export const DEMO_UPDATE: DemoEntry = entry("cmd:update", "command", "Check for 
 const ALL_ENTRIES = [...DEMO_ENTRIES, ...DEMO_CLIPS, DEMO_CLEAR, DEMO_UPDATE];
 
 const WEB_SEARCH_ID = "web:search";
+
+/** How many copies the demo's empty bar lists: the core's default `clipboardOnEmptyBar`. */
+const EMPTY_BAR_CLIPS = 10;
 
 /** The web fallback every non-empty query ends with, carrying the text as typed. */
 const webSearch = (typed: string): ResultItem => ({
@@ -169,7 +172,9 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
       if (words.join(" ") !== lastQuery) pending = null;
       lastQuery = words.join(" ");
       if (!words.length) {
-        return recent.map((id) => ALL_ENTRIES.find((e) => e.item.id === id)!.item);
+        // The empty bar: the newest copies, then the recent entries (a copy is never one).
+        const copies = clips.slice(0, EMPTY_BAR_CLIPS).map((e) => e.item);
+        return [...copies, ...recent.map((id) => ALL_ENTRIES.find((e) => e.item.id === id)!.item)];
       }
       const web = webSearch(query.trim());
       const filter = clipFilter(words.join(" "));

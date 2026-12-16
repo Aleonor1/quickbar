@@ -79,10 +79,11 @@ pub fn query_text(text: &str, excludes: &[String], windows_dir: Option<&str>) ->
 /// One Everything result as a file entry: its full `path`, its `name`, its
 /// date modified as a Windows FILETIME (100 ns ticks since 1601; unknown or
 /// before 1970 counts as 0), and its Windows `attributes`. `None` for a
-/// hidden or system item or a dot name, which the own index does not list
-/// either.
+/// hidden or system item, and for one whose name, or the name of a folder on
+/// its path, starts with a dot: the own index lists none of them either.
 pub fn hit(path: String, name: String, filetime: u64, attributes: u32) -> Option<FileEntry> {
-    if attributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM) != 0 || name.starts_with('.') {
+    let dotted = name.starts_with('.') || path.split(['\\', '/']).any(|part| part.starts_with('.'));
+    if attributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM) != 0 || dotted {
         return None;
     }
     let modified = match filetime {
@@ -575,6 +576,17 @@ mod tests {
         assert!(listed("buget.xlsx", 0x20 | 0x1));
         assert!(listed("Proiecte", 0x10));
         assert!(listed("buget.xlsx", 0));
+        // Nothing inside a dot-named folder: the own index never walks into one.
+        let listed_at = |path: &str| {
+            let name = path.rsplit('\\').next().unwrap();
+            hit(path.into(), name.into(), 0, 0x20).is_some()
+        };
+        assert!(!listed_at(r"C:\Users\Ana\.ssh\id_rsa"));
+        assert!(!listed_at(r"C:\Users\Ana\.cargo\registry\src\README.md"));
+        assert!(!listed_at(r"D:\.ascuns\buget.xlsx"));
+        // A dot inside a folder or file name is not a dot-named folder.
+        assert!(listed_at(r"C:\Proiecte\v1.2\a.txt"));
+        assert!(listed_at(r"D:\Proiecte\buget.2026.xlsx"));
     }
 
     // Criterion 2.

@@ -21,6 +21,7 @@ pub mod settings;
 pub mod shell;
 pub mod system;
 pub mod text;
+pub mod update;
 pub mod web;
 
 /// The product name shown in the UI and used for the app data folder.

@@ -91,5 +91,6 @@ fn internal(
             platform::clipboard::clear_history(app);
             Ok(None)
         }
+        InternalCommand::CheckForUpdates => platform::update::check_now().map(Some),
     }
 }

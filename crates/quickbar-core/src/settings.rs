@@ -21,6 +21,8 @@ pub struct Settings {
     pub clipboard_history_size: usize,
     pub launch_at_login: bool,
     pub hide_on_blur: bool,
+    /// Check GitHub Releases at start and daily, and install a newer version.
+    pub auto_update: bool,
 }
 
 impl Default for Settings {
@@ -38,6 +40,7 @@ impl Default for Settings {
             clipboard_history_size: 50,
             launch_at_login: true,
             hide_on_blur: true,
+            auto_update: true,
         }
     }
 }
@@ -148,6 +151,22 @@ mod tests {
         assert_eq!(settings.clipboard_history_size, 50);
         assert!(settings.launch_at_login);
         assert!(settings.hide_on_blur);
+        assert!(settings.auto_update);
+    }
+
+    #[test]
+    fn auto_update_reads_false() {
+        let path = temp_dir("settings-auto-update").join("settings.json");
+        fs::write(&path, r#"{ "autoUpdate": false }"#).unwrap();
+        let (settings, warning) = Settings::load(&path);
+        assert_eq!(warning, None);
+        assert_eq!(
+            settings,
+            Settings {
+                auto_update: false,
+                ..Settings::default()
+            }
+        );
     }
 
     #[test]

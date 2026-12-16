@@ -5,7 +5,16 @@ const listen = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: (...args: unknown[]) => listen(...args) }));
 
-import { chooseBackend, createDemoBackend, DEMO_CLEAR, DEMO_CLIPS, DEMO_ENTRIES, tauriBackend, type Kind } from "./ipc";
+import {
+  chooseBackend,
+  createDemoBackend,
+  DEMO_CLEAR,
+  DEMO_CLIPS,
+  DEMO_ENTRIES,
+  DEMO_UPDATE,
+  tauriBackend,
+  type Kind,
+} from "./ipc";
 
 const KINDS: Kind[] = ["app", "file", "folder", "calculator", "web", "system", "clipboard", "command"];
 
@@ -163,6 +172,30 @@ describe("demo backend", () => {
     expect((await backend.search("clip")).map((item) => item.id)).toEqual(["web:search"]);
     expect((await other.search("clip")).length).toBe(DEMO_CLIPS.length + 1);
     expect((await backend.search("")).map((item) => item.id)).toEqual(["cmd:clear-clipboard"]);
+  });
+
+  it("lists Check for quickbar updates for update and check queries, and answers it in the footer with the bar open", async () => {
+    const backend = createDemoBackend(now);
+    expect(DEMO_UPDATE.item).toEqual({
+      id: "cmd:update",
+      title: "Check for quickbar updates",
+      subtitle: "quickbar 0.3.0",
+      kind: "command",
+      icon: null,
+    });
+    for (const query of ["update", "Updates", "check for", "Check for quickbar updates"]) {
+      expect((await backend.search(query)).slice(0, -1)).toEqual([DEMO_UPDATE.item]);
+    }
+    // Other queries keep their results, as the clear command does.
+    for (const query of ["quickbar", "o", "chrome"]) {
+      expect((await backend.search(query)).map((item) => item.id)).not.toContain("cmd:update");
+    }
+    expect(await backend.execute("cmd:update", false)).toEqual({
+      status: "done",
+      message: "quickbar 0.3.0 is up to date.",
+      keepOpen: true,
+    });
+    expect((await backend.search("")).map((item) => item.id)).toEqual(["cmd:update"]);
   });
 
   it("asks for confirmation and runs on a second execute within 5 seconds", async () => {

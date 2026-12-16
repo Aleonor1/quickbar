@@ -1,0 +1,403 @@
+//! Self-update glue for QB-22: the https client, the updater thread, the
+//! installer start, and the startup cleanup. What to install, when, and what
+//! to say come from `quickbar_core::update`. Windows release builds only;
+//! elsewhere no thread starts and the command is not supported.
+
+#[cfg(not(windows))]
+use tauri::AppHandle;
+
+#[cfg(windows)]
+pub use self::windows::{check_now, start};
+
+/// Starts the updater (Windows only).
+#[cfg(not(windows))]
+pub fn start(_app: &AppHandle, _auto_update: bool) {}
+
+/// The answer to "Check for quickbar updates" (Windows only).
+#[cfg(not(windows))]
+pub fn check_now() -> Result<String, String> {
+    Err("Not supported on this system".into())
+}
+
+/// The tray item: checks off the main thread and shows the answer as a
+/// notification.
+pub fn check_from_tray() {
+    std::thread::spawn(|| {
+        let answer = check_now().unwrap_or_else(|e| e);
+        super::shell::notify_info("quickbar", &answer);
+    });
+}
+
+#[cfg(windows)]
+mod windows {
+    use std::ffi::OsStr;
+    use std::fs;
+    use std::io;
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::{Path, PathBuf};
+    use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+    use std::sync::OnceLock;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    use quickbar_core::update::{self, Decision, Http, Install, Schedule, Updater, Version};
+    use tauri::{AppHandle, Manager};
+
+    /// Where the answer to one command or tray check goes.
+    type Reply = Sender<Result<String, String>>;
+
+    /// The updater thread's inbox, set when the thread starts.
+    static REQUESTS: OnceLock<Sender<Reply>> = OnceLock::new();
+
+    /// How long the command waits for the updater's answer.
+    const ANSWER_WAIT: Duration = Duration::from_secs(10);
+    /// How often a downloaded update looks whether the bar is hidden.
+    const HIDDEN_POLL: Duration = Duration::from_secs(30);
+
+    /// Removes a leftover installer, says which version an update installed,
+    /// and, in a release build, starts the updater thread: automatic checks
+    /// when `auto_update` is on, and the command and the tray item either way.
+    pub fn start(app: &AppHandle, auto_update: bool) {
+        let dir = update_dir();
+        if let Err(e) = cleanup(&dir) {
+            log::warn!("remove {}: {e}", dir.display());
+        }
+        let current = update::current();
+        if update::updated_from(std::env::args()).is_some() {
+            log::info!("updated to quickbar {current}");
+            crate::platform::shell::notify_info("quickbar", &update::updated(current));
+        }
+        if cfg!(debug_assertions) {
+            return;
+        }
+        let (sender, requests) = mpsc::channel();
+        if REQUESTS.set(sender).is_err() {
+            return;
+        }
+        let installed = is_installed();
+        log::info!("updater: quickbar {current}, installed {installed}, automatic {auto_update}");
+        let schedule = Schedule::new(auto_update, unix_now());
+        let updater = Updater::new(current, installed);
+        let app = app.clone();
+        std::thread::spawn(move || run(&app, &requests, schedule, updater));
+    }
+
+    /// Asks the updater thread and waits at most `ANSWER_WAIT` for its text.
+    pub fn check_now() -> Result<String, String> {
+        if cfg!(debug_assertions) {
+            return Ok(update::DEV_BUILD.into());
+        }
+        let Some(requests) = REQUESTS.get() else {
+            return Err(update::check_failed("the updater is not running"));
+        };
+        let (reply, answer) = mpsc::channel();
+        requests
+            .send(reply)
+            .map_err(|_| update::check_failed("the updater stopped"))?;
+        answer
+            .recv_timeout(ANSWER_WAIT)
+            .unwrap_or_else(|_| Err(update::check_failed("no answer within 10 seconds")))
+    }
+
+    /// The updater thread: an automatic check when the schedule says so, a
+    /// check whenever the command or the tray asks.
+    fn run(
+        app: &AppHandle,
+        requests: &Receiver<Reply>,
+        mut schedule: Schedule,
+        mut updater: Updater,
+    ) {
+        let http = Ureq::new();
+        loop {
+            let now = unix_now();
+            if schedule.due(now) {
+                schedule.attempted(now);
+                check(app, requests, &mut updater, &http, None);
+            } else if let Some(reply) = next_request(requests, schedule.wait_secs(now)) {
+                check(app, requests, &mut updater, &http, Some(reply));
+            }
+        }
+    }
+
+    /// One check: answers `reply` when someone asked, then installs when the
+    /// decision says so.
+    fn check(
+        app: &AppHandle,
+        requests: &Receiver<Reply>,
+        updater: &mut Updater,
+        http: &Ureq,
+        reply: Option<Reply>,
+    ) {
+        let decision = updater.check(http);
+        let answer = decision
+            .as_ref()
+            .map(|d| updater.answer(d))
+            .map_err(Clone::clone);
+        match &answer {
+            Ok(text) => log::info!("update check: {text}"),
+            Err(e) => log::warn!("{e}"),
+        }
+        if let Some(reply) = reply {
+            // The command stops waiting after `ANSWER_WAIT`; a late answer is dropped.
+            let _ = reply.send(answer);
+        }
+        if let Ok(Decision::Install(install)) = decision {
+            install_when_hidden(app, requests, updater, http, &install);
+        }
+    }
+
+    /// Downloads and verifies `install`, writes it to the update folder,
+    /// waits until the bar is hidden, starts it, and quits as the Quit command
+    /// does. A failure is logged and quickbar keeps running.
+    fn install_when_hidden(
+        app: &AppHandle,
+        requests: &Receiver<Reply>,
+        updater: &mut Updater,
+        http: &Ureq,
+        install: &Install,
+    ) {
+        let version = install.version;
+        let written = updater.download(http, install).and_then(|body| {
+            write_installer(&update_dir(), version, &body)
+                .map_err(|e| format!("write the quickbar {version} installer: {e}"))
+        });
+        let path = match written {
+            Ok(path) => path,
+            Err(e) => {
+                log::warn!("{e}");
+                return;
+            }
+        };
+        while bar_visible(app) {
+            if let Some(reply) = next_request(requests, HIDDEN_POLL.as_secs()) {
+                let _ = reply.send(Ok(update::will_install(version)));
+            }
+        }
+        log::info!("starting the quickbar {version} installer");
+        match start_installer(&path, update::current()) {
+            Ok(()) => app.exit(0),
+            Err(e) => log::error!("start {}: {e}", path.display()),
+        }
+    }
+
+    /// The next request within `secs` seconds, if one comes.
+    fn next_request(requests: &Receiver<Reply>, secs: u64) -> Option<Reply> {
+        let wait = Duration::from_secs(secs);
+        match requests.recv_timeout(wait) {
+            Ok(reply) => Some(reply),
+            Err(RecvTimeoutError::Timeout) => None,
+            // The sender lives in `REQUESTS` for the whole process; should it
+            // ever go, wait instead of spinning.
+            Err(RecvTimeoutError::Disconnected) => {
+                std::thread::sleep(wait);
+                None
+            }
+        }
+    }
+
+    fn bar_visible(app: &AppHandle) -> bool {
+        app.get_webview_window("main")
+            .is_some_and(|window| window.is_visible().unwrap_or(false))
+    }
+
+    fn unix_now() -> u64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs())
+    }
+
+    /// An installed copy has the installer's `uninstall.exe` next to it.
+    fn is_installed() -> bool {
+        std::env::current_exe()
+            .map(|exe| exe.with_file_name("uninstall.exe").is_file())
+            .unwrap_or(false)
+    }
+
+    /// `%TEMP%\quickbar-update`: a downloaded installer lives here until it
+    /// has started; the next start removes the folder.
+    fn update_dir() -> PathBuf {
+        std::env::temp_dir().join("quickbar-update")
+    }
+
+    /// Writes the verified `body` as the installer of `version` in `dir`.
+    fn write_installer(dir: &Path, version: Version, body: &[u8]) -> io::Result<PathBuf> {
+        fs::create_dir_all(dir)?;
+        let path = dir.join(update::installer_file(version));
+        fs::write(&path, body)?;
+        Ok(path)
+    }
+
+    /// Removes `dir` and whatever an earlier run left in it.
+    fn cleanup(dir: &Path) -> io::Result<()> {
+        match fs::remove_dir_all(dir) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            other => other,
+        }
+    }
+
+    /// What `ShellExecuteW` gets: the installer path and its parameters, as
+    /// NUL-terminated wide strings.
+    fn installer_command(path: &Path, current: Version) -> (Vec<u16>, Vec<u16>) {
+        let parameters = update::installer_args(current);
+        (wide(path.as_os_str()), wide(OsStr::new(&parameters)))
+    }
+
+    fn wide(text: &OsStr) -> Vec<u16> {
+        text.encode_wide().chain(Some(0)).collect()
+    }
+
+    /// Starts the installer through `ShellExecuteW`, as the Tauri updater does.
+    fn start_installer(path: &Path, current: Version) -> Result<(), String> {
+        use std::ptr::{null, null_mut};
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOW;
+
+        let (file, parameters) = installer_command(path, current);
+        let verb = wide(OsStr::new("open"));
+        // SAFETY: every pointer is a NUL-terminated wide string that lives
+        // past the call; a null window and a null directory are allowed.
+        let result = unsafe {
+            ShellExecuteW(
+                null_mut(),
+                verb.as_ptr(),
+                file.as_ptr(),
+                parameters.as_ptr(),
+                null(),
+                SW_SHOW,
+            )
+        };
+        // Success is a value above 32; anything else is an error code.
+        let code = result as isize;
+        if code > 32 {
+            Ok(())
+        } else {
+            Err(format!("ShellExecuteW failed with {code}"))
+        }
+    }
+
+    /// https GETs through ureq: SChannel with the Windows certificate store,
+    /// https only (redirects included), `quickbar/<version>` as User-Agent,
+    /// 10 s to connect, 120 s to read.
+    struct Ureq(ureq::Agent);
+
+    impl Ureq {
+        fn new() -> Self {
+            use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+            let tls = TlsConfig::builder()
+                .provider(TlsProvider::NativeTls)
+                .root_certs(RootCerts::PlatformVerifier)
+                .build();
+            let config = ureq::Agent::config_builder()
+                .https_only(true)
+                .user_agent(format!("quickbar/{}", update::current()))
+                .timeout_connect(Some(Duration::from_secs(10)))
+                .timeout_recv_response(Some(Duration::from_secs(120)))
+                .timeout_recv_body(Some(Duration::from_secs(120)))
+                .tls_config(tls)
+                .build();
+            Ureq(config.into())
+        }
+    }
+
+    impl Http for Ureq {
+        fn get(&self, url: &str, max_bytes: u64) -> Result<Vec<u8>, String> {
+            let mut request = self.0.get(url);
+            if url == update::API_URL {
+                request = request.header("Accept", "application/vnd.github+json");
+            }
+            let mut response = request.call().map_err(|e| e.to_string())?;
+            response
+                .body_mut()
+                .with_config()
+                .limit(max_bytes)
+                .read_to_vec()
+                .map_err(|e| e.to_string())
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use quickbar_core::update::{Release, API_MAX_BYTES, API_URL};
+
+        const URL: &str =
+            "https://github.com/Aleonor1/quickbar/releases/download/v0.3.1/quickbar-setup.exe";
+
+        /// Answers the download with "abc".
+        struct Recorded;
+
+        impl Http for Recorded {
+            fn get(&self, url: &str, _max_bytes: u64) -> Result<Vec<u8>, String> {
+                assert_eq!(url, URL);
+                Ok(b"abc".to_vec())
+            }
+        }
+
+        fn version(text: &str) -> Version {
+            Version::parse(text).unwrap()
+        }
+
+        fn text(wide: &[u16]) -> String {
+            assert_eq!(wide.last(), Some(&0));
+            String::from_utf16(&wide[..wide.len() - 1]).unwrap()
+        }
+
+        #[test]
+        fn writes_a_verified_installer_builds_its_command_line_and_the_cleanup_removes_it() {
+            let dir =
+                std::env::temp_dir().join(format!("quickbar-update-test-{}", std::process::id()));
+            let install = Install {
+                version: version("0.3.1"),
+                url: URL.into(),
+                size: 3,
+                // SHA-256 of "abc" (FIPS 180-2, appendix B.1).
+                sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into(),
+            };
+            let mut updater = Updater::new(version("0.3.0"), true);
+            let body = updater.download(&Recorded, &install).unwrap();
+            let path = write_installer(&dir, install.version, &body).unwrap();
+            assert_eq!(path, dir.join("quickbar-setup-0.3.1.exe"));
+            assert_eq!(fs::read(&path).unwrap(), b"abc");
+
+            let (file, parameters) = installer_command(&path, version("0.3.0"));
+            assert_eq!(text(&file), path.to_string_lossy());
+            assert_eq!(
+                text(&parameters),
+                "/S /UPDATE /R /ARGS --updated-from=0.3.0"
+            );
+
+            cleanup(&dir).unwrap();
+            assert!(!dir.exists());
+            cleanup(&dir).unwrap();
+        }
+
+        #[test]
+        fn the_update_folder_is_in_temp_and_a_test_binary_is_not_installed() {
+            assert_eq!(update_dir(), std::env::temp_dir().join("quickbar-update"));
+            assert!(!is_installed());
+        }
+
+        #[cfg(debug_assertions)]
+        #[test]
+        fn a_debug_build_says_updates_are_off() {
+            assert_eq!(check_now(), Ok(update::DEV_BUILD.into()));
+        }
+
+        #[test]
+        #[ignore = "asks the live GitHub API; run by hand"] // hygiene-allow: QB-22 AC 7 asks for this live check, run by hand only
+        fn the_live_answer_of_this_repository_parses() {
+            let body = Ureq::new().get(API_URL, API_MAX_BYTES).unwrap();
+            let release = Release::parse(&body).unwrap();
+            assert!(Version::parse(&release.tag).is_some(), "{}", release.tag);
+        }
+    }
+}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn elsewhere_the_check_is_not_supported() {
+        assert_eq!(check_now(), Err("Not supported on this system".into()));
+    }
+}

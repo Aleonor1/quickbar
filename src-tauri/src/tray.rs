@@ -20,6 +20,7 @@ const TRAY_ID: &str = "main";
 const OPEN: &str = "open";
 const LAUNCH_AT_LOGIN: &str = "launch-at-login";
 const SETTINGS: &str = "settings";
+const CHECK_UPDATES: &str = "check-updates";
 const QUIT: &str = "quit";
 
 /// Runs after the hotkey is registered: tray, autostart, window backdrop, and
@@ -69,6 +70,7 @@ fn build_tray(app: &AppHandle, tooltip: &str, launch_at_login: bool) -> tauri::R
             &MenuItem::with_id(app, OPEN, "Open quickbar", true, None::<&str>)?,
             &launch,
             &MenuItem::with_id(app, SETTINGS, "Open settings", true, None::<&str>)?,
+            &MenuItem::with_id(app, CHECK_UPDATES, "Check for updates", true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
             &MenuItem::with_id(app, QUIT, "Quit", true, None::<&str>)?,
         ],
@@ -81,6 +83,7 @@ fn build_tray(app: &AppHandle, tooltip: &str, launch_at_login: bool) -> tauri::R
             OPEN => window::show(app),
             LAUNCH_AT_LOGIN => toggle_launch_at_login(app, &launch),
             SETTINGS => open_settings(app),
+            CHECK_UPDATES => platform::update::check_from_tray(),
             QUIT => app.exit(0),
             _ => {}
         })

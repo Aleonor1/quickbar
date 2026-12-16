@@ -148,6 +148,12 @@ impl Engine {
             != Action::Internal {
                 command: InternalCommand::ReloadSettings,
             };
+        // So does the update check, to show its answer (QB-22).
+        let hide = hide
+            && action
+                != Action::Internal {
+                    command: InternalCommand::CheckForUpdates,
+                };
         Outcome::Run { action, hide }
     }
 
@@ -856,6 +862,22 @@ mod tests {
             Outcome::Run {
                 action: Action::Internal {
                     command: InternalCommand::ReloadSettings
+                },
+                hide: false
+            }
+        );
+    }
+
+    #[test]
+    fn check_for_updates_keeps_the_window_open() {
+        let mut engine = Engine::new(Settings::default());
+        engine.add_provider(Box::new(CommandsProvider::new()));
+        engine.search("update");
+        assert_eq!(
+            run(&engine, "cmd:update", 1),
+            Outcome::Run {
+                action: Action::Internal {
+                    command: InternalCommand::CheckForUpdates
                 },
                 hide: false
             }

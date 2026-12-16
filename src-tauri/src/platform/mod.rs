@@ -27,3 +27,4 @@ pub fn command(program: &str) -> Command {
 }
 
 pub mod clipboard;
+pub mod update;

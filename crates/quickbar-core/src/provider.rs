@@ -20,6 +20,9 @@ pub trait Provider: Send + Sync {
     fn lookup(&self, _id: &str, _query: &str) -> Option<Candidate> {
         None
     }
+    /// Appends the candidates this provider lists on the empty bar, before
+    /// the recent items; none by default.
+    fn empty(&self, _out: &mut Vec<Candidate>) {}
 }
 
 /// The match of a candidate found by its id: there is no query to score.
@@ -41,6 +44,10 @@ impl<P: Provider + ?Sized> Provider for Arc<P> {
 
     fn lookup(&self, id: &str, query: &str) -> Option<Candidate> {
         (**self).lookup(id, query)
+    }
+
+    fn empty(&self, out: &mut Vec<Candidate>) {
+        (**self).empty(out)
     }
 }
 
@@ -92,6 +99,7 @@ impl Candidate {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::clipboard::ClipboardProvider;
     use crate::commands::CommandsProvider;
     use crate::item::Kind;
     use crate::matcher::{score, Target};
@@ -160,6 +168,26 @@ pub(crate) mod tests {
     #[test]
     fn a_provider_finds_no_id_unless_it_looks_ids_up() {
         assert_eq!(One.lookup("one:notepad", "note"), None);
+    }
+
+    #[test]
+    fn a_provider_lists_nothing_on_the_empty_bar_by_default() {
+        let mut out = Vec::new();
+        One.empty(&mut out);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn a_shared_provider_lists_on_the_empty_bar_like_the_provider_it_shares() {
+        let clipboard = Arc::new(ClipboardProvider::new(10, Box::new(|| 1)).on_empty_bar(10));
+        clipboard.push("alpha");
+        let shared: Arc<dyn Provider> = clipboard.clone();
+        let boxed: Box<dyn Provider> = Box::new(shared);
+        let (mut found, mut expected) = (Vec::new(), Vec::new());
+        boxed.empty(&mut found);
+        Provider::empty(&*clipboard, &mut expected);
+        assert_eq!(found, expected);
+        assert_eq!(found.len(), 1);
     }
 
     #[test]

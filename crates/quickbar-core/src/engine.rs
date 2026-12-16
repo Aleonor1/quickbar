@@ -1,6 +1,6 @@
 //! The search engine: asks every provider, ranks, remembers what ran.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::Path;
 use std::sync::Mutex;
@@ -94,8 +94,8 @@ impl Engine {
         usage.save(path)
     }
 
-    /// The ranked results for `text`; for an empty query, the most-used
-    /// items ("recent").
+    /// The ranked results for `text`; for an empty query, what the providers
+    /// list on the empty bar, then the most-used items ("recent").
     pub fn search(&self, text: &str) -> Vec<ResultItem> {
         let query = Query::new(text);
         let seq = {
@@ -104,7 +104,7 @@ impl Engine {
             state.started
         };
         let found = if query.is_empty() {
-            self.recent()
+            self.empty_bar()
         } else {
             self.ranked(&query)
         };
@@ -209,10 +209,23 @@ impl Engine {
             .collect()
     }
 
+    /// Every provider's empty-bar candidates in registration order, then the
+    /// recent items not listed already.
+    fn empty_bar(&self) -> Vec<Candidate> {
+        let mut found = Vec::new();
+        for provider in &self.providers {
+            provider.empty(&mut found);
+        }
+        let listed: HashSet<String> = found.iter().map(|c| c.item.id.clone()).collect();
+        found.extend(self.recent(&listed));
+        found
+    }
+
     /// The most-used items a typed query picked, each found again by its id
     /// and that query without a search; ids no provider has any more are
-    /// skipped (and kept in usage: a Store app can come back).
-    fn recent(&self) -> Vec<Candidate> {
+    /// skipped (and kept in usage: a Store app can come back), and so are the
+    /// `listed` ids.
+    fn recent(&self, listed: &HashSet<String>) -> Vec<Candidate> {
         let (wanted, max) = {
             let state = self.state.lock().unwrap();
             let usage = &state.usage;
@@ -228,6 +241,9 @@ impl Engine {
             if recent.len() == max {
                 break;
             }
+            if listed.contains(&id) {
+                continue;
+            }
             recent.extend(self.providers.iter().find_map(|p| p.lookup(&id, &query)));
         }
         recent
@@ -237,11 +253,15 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::apps::AppsProvider;
+    use crate::calc::CalcProvider;
     use crate::clipboard::ClipboardProvider;
     use crate::commands::CommandsProvider;
+    use crate::files::FileProvider;
     use crate::item::Kind;
     use crate::matcher::{score, Match, Target, Tier};
     use crate::provider::tests::item;
+    use crate::system::SystemProvider;
     use crate::tests::temp_dir;
     use crate::web::WebProvider;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -711,6 +731,108 @@ mod tests {
                 hide: true
             }
         );
+    }
+
+    /// Lists its candidates on the empty bar and finds them by id; a typed
+    /// query finds nothing.
+    struct Bar {
+        id: &'static str,
+        listed: Vec<Candidate>,
+    }
+
+    impl Provider for Bar {
+        fn id(&self) -> &'static str {
+            self.id
+        }
+
+        fn search(&self, _query: &Query, _out: &mut Vec<Candidate>) {}
+
+        fn lookup(&self, id: &str, _query: &str) -> Option<Candidate> {
+            self.listed.iter().find(|c| c.item.id == id).cloned()
+        }
+
+        fn empty(&self, out: &mut Vec<Candidate>) {
+            out.extend(self.listed.iter().cloned());
+        }
+    }
+
+    fn bar(id: &'static str, ids: &[&str]) -> Box<dyn Provider> {
+        let listed = ids.iter().map(|id| cand(id, Tier::Exact, 0)).collect();
+        Box::new(Bar { id, listed })
+    }
+
+    // QB-18 criterion 1.
+    #[test]
+    fn an_empty_query_lists_the_empty_bar_candidates_in_registration_order_then_the_recent_items() {
+        let apps = ["app:A", "app:B", "app:C"].map(|id| cand(id, Tier::Exact, 0));
+        let engine = engine(
+            8,
+            vec![
+                bar("clipboard", &["clip:1", "clip:2"]),
+                Box::new(Titles(apps.to_vec())),
+                // Registered last with the first priority: still listed last.
+                bar("apps", &["late:1"]),
+            ],
+        );
+        assert_eq!(ids(&engine.search("")), ["clip:1", "clip:2", "late:1"]);
+
+        // Three recent ids, and the first listed id used most of all.
+        let mut usage = Usage::default();
+        for (uses, id) in [(5, "clip:1"), (3, "app:A"), (2, "app:B"), (1, "app:C")] {
+            for _ in 0..uses {
+                usage.record(id, "q", 100);
+            }
+        }
+        engine.set_usage(usage);
+        let empty_bar = ["clip:1", "clip:2", "late:1", "app:A", "app:B", "app:C"];
+        assert_eq!(ids(&engine.search("")), empty_bar);
+        // Each of them runs like any result.
+        assert_eq!(
+            run(&engine, "clip:2", 200),
+            Outcome::Run {
+                action: open("clip:2"),
+                hide: true
+            }
+        );
+
+        // A typed query lists none of the empty bar.
+        assert_eq!(ids(&engine.search("app")), ["app:A", "app:B", "app:C"]);
+
+        // The recent part keeps its limit, and a listed id takes none of it.
+        engine.set_settings(Settings {
+            max_results: 2,
+            ..Settings::default()
+        });
+        assert_eq!(ids(&engine.search("")), empty_bar[..5]);
+    }
+
+    // QB-18 journey J9 in the core: registered as the shell registers them,
+    // only the clipboard lists on the empty bar, above the recent items.
+    #[test]
+    fn the_providers_the_shell_registers_list_the_copies_first_on_the_empty_bar() {
+        let settings = Settings::default();
+        let mut engine = Engine::new(settings.clone());
+        engine.add_provider(Box::new(CommandsProvider::new()));
+        engine.add_provider(Box::new(SystemProvider::new()));
+        let web = WebProvider::new(&settings.web_search_name, &settings.web_search_url);
+        engine.add_provider(Box::new(web));
+        let clipboard = ClipboardProvider::new(settings.clipboard_history_size, Box::new(|| 1))
+            .on_empty_bar(settings.clipboard_on_empty_bar);
+        let clipboard = Arc::new(clipboard);
+        engine.add_provider(Box::new(Arc::clone(&clipboard)));
+        engine.add_provider(Box::new(Arc::new(AppsProvider::new())));
+        let files = FileProvider::new(Box::new(|| 1), None);
+        engine.add_provider(Box::new(Arc::new(files)));
+        engine.add_provider(Box::new(CalcProvider));
+        assert!(engine.search("").is_empty());
+
+        engine.search("quit");
+        assert!(matches!(run(&engine, "cmd:quit", 10), Outcome::Run { .. }));
+        for text in ["alpha", "beta"] {
+            clipboard.push(text);
+        }
+        let titles: Vec<String> = engine.search("").into_iter().map(|i| i.title).collect();
+        assert_eq!(titles, ["beta", "alpha", "Quit quickbar"]);
     }
 
     #[test]

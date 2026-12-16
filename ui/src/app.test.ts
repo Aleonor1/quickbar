@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CONFIRM_PAUSE_MS, FOOTER_HEIGHT, HINT, INPUT_HEIGHT, mountApp, PANEL_CHROME, ROW_HEIGHT } from "./app";
+import {
+  CONFIRM_PAUSE_MS,
+  FOOTER_HEIGHT,
+  HEADER_HEIGHT,
+  HINT,
+  INPUT_HEIGHT,
+  mountApp,
+  PANEL_CHROME,
+  ROW_HEIGHT,
+} from "./app";
 import type { Backend, BackendEvent, ExecuteResult, ResultItem } from "./ipc";
 
 function item(id: string, title = id, kind: ResultItem["kind"] = "app"): ResultItem {
@@ -503,5 +512,104 @@ describe("layout and accessibility", () => {
     await ui.type("zzz");
     expect(ui.input.getAttribute("aria-expanded")).toBe("false");
     expect(ui.input.hasAttribute("aria-activedescendant")).toBe(false);
+  });
+});
+
+describe("empty bar groups (QB-18)", () => {
+  const clips = [item("clip:1", "Newest copy", "clipboard"), item("clip:2", "Older copy", "clipboard")];
+  const recent = [item("app:chrome", "Google Chrome"), item("cmd:quit", "Quit quickbar", "command")];
+  const headers = (root: HTMLElement) => [...root.querySelectorAll(".group-header")].map((h) => h.textContent);
+  const groups = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[role="group"]')];
+  const height = (rows: number, headerCount: number) =>
+    PANEL_CHROME + INPUT_HEIGHT + rows * ROW_HEIGHT + headerCount * HEADER_HEIGHT + FOOTER_HEIGHT;
+
+  it("lists the clips under Clipboard and the rest under Recent, in named groups", async () => {
+    const ui = await mount({ "": [...clips, ...recent] });
+    expect(headers(ui.root)).toEqual(["Clipboard", "Recent"]);
+    expect(groups(ui.root).map((g) => g.getAttribute("aria-label"))).toEqual(["Clipboard", "Recent"]);
+    const options = groups(ui.root).map((g) => [...g.querySelectorAll('[role="option"]')].map((o) => o.id));
+    expect(options).toEqual([
+      ["result-0", "result-1"],
+      ["result-2", "result-3"],
+    ]);
+    expect(ui.rows().map((row) => row.querySelector(".title")!.textContent)).toEqual([
+      "Newest copy",
+      "Older copy",
+      "Google Chrome",
+      "Quit quickbar",
+    ]);
+    // A header is no option and says nothing beyond its group's name.
+    for (const header of ui.root.querySelectorAll(".group-header")) {
+      expect(header.closest('[role="option"]')).toBeNull();
+      expect(header.getAttribute("aria-hidden")).toBe("true");
+    }
+    expect(ui.input.getAttribute("aria-activedescendant")).toBe("result-0");
+  });
+
+  it("shows no header and no group with only recent items or only clips", async () => {
+    for (const only of [recent, clips]) {
+      const ui = await mount({ "": only });
+      expect(headers(ui.root)).toEqual([]);
+      expect(groups(ui.root)).toEqual([]);
+      expect(ui.rows()).toHaveLength(2);
+      expect(ui.backend.resize).toHaveBeenLastCalledWith(height(2, 0));
+    }
+  });
+
+  it("moves over options only: Down from the last clip reaches the first recent item, Up from the first wraps", async () => {
+    const ui = await mount({ "": [...clips, ...recent] });
+    await ui.press("ArrowDown");
+    await ui.press("ArrowDown");
+    expect(ui.selected()).toBe(2);
+    expect(ui.input.getAttribute("aria-activedescendant")).toBe(ui.rows()[2].id);
+    // The selected option is kept in view.
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(ui.rows()[2]);
+    await ui.press("ArrowUp");
+    await ui.press("ArrowUp");
+    expect(ui.selected()).toBe(0);
+    await ui.press("ArrowUp");
+    expect(ui.selected()).toBe(3);
+    expect(ui.input.getAttribute("aria-activedescendant")).toBe("result-3");
+  });
+
+  it("selects on hover and runs a clip on Enter and on click, then hides", async () => {
+    const ui = await mount({ "": [...clips, ...recent] });
+    await ui.press("Enter");
+    expect(ui.backend.execute).toHaveBeenLastCalledWith("clip:1", false);
+    expect(ui.backend.hide).toHaveBeenCalledTimes(1);
+    ui.handlers.shown!();
+    await flush();
+    ui.rows()[1].dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+    expect(ui.selected()).toBe(1);
+    ui.rows()[1].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flush();
+    expect(ui.backend.execute).toHaveBeenLastCalledWith("clip:2", false);
+    expect(ui.backend.hide).toHaveBeenCalledTimes(2);
+  });
+
+  it("counts the 24 px headers in the height, never above the 8-row list", async () => {
+    expect(HEADER_HEIGHT).toBe(24);
+    const many = (n: number, kind: ResultItem["kind"]) => Array.from({ length: n }, (_, i) => item(`${kind}:${i}`, `${kind} ${i}`, kind));
+    const ui = await mount({
+      "": [...clips, ...recent],
+      "  ": [...many(3, "clipboard"), ...many(4, "app")],
+    });
+    expect(ui.backend.resize).toHaveBeenLastCalledWith(height(4, 2));
+    // Seven rows and two headers fill the eight-row list exactly.
+    await ui.type("  ");
+    expect(headers(ui.root)).toEqual(["Clipboard", "Recent"]);
+    expect(ui.backend.resize).toHaveBeenLastCalledWith(height(8, 0));
+    const full = await mount({ "": [...many(10, "clipboard"), ...many(8, "app")] });
+    expect(full.rows()).toHaveLength(18);
+    expect(full.backend.resize).toHaveBeenLastCalledWith(height(8, 0));
+  });
+
+  it("shows no header for a typed query", async () => {
+    const ui = await mount({ "": [...clips, ...recent], c: [...clips, ...recent] });
+    await ui.type("c");
+    expect(ui.rows()).toHaveLength(4);
+    expect(headers(ui.root)).toEqual([]);
+    expect(groups(ui.root)).toEqual([]);
+    expect(ui.backend.resize).toHaveBeenLastCalledWith(height(4, 0));
   });
 });

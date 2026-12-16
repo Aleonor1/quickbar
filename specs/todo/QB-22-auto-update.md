@@ -1,7 +1,7 @@
 ---
 id: QB-22
 title: quickbar updates itself from GitHub Releases
-status: To Do
+status: In Review
 effort: HIGH
 epic: EPIC-2
 depends_on: []
@@ -76,3 +76,5 @@ The command is an ordinary command row with the `>` glyph; its answer appears in
 - Keep two-factor sign-in on for the GitHub account: it protects every installed copy's updates.
 
 ## Delivery log
+
+* 2026-12-16 impl-QB-22: pull request #22 opened against epic/EPIC-2-quickbar-v2 (head e11c0be; Windows CI run 49752302127 green on it). Status moved to In Review (To Do through In Progress in one step; standing approval from Aleonor1 covers the routine write).

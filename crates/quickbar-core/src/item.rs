@@ -67,6 +67,7 @@ pub enum InternalCommand {
     OpenSettings,
     ReloadSettings,
     ClearClipboardHistory,
+    CheckForUpdates,
 }
 
 #[cfg(test)]
@@ -134,6 +135,17 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&action).unwrap(),
             json!({"type": "internal", "command": "clearClipboardHistory"})
+        );
+    }
+
+    #[test]
+    fn check_for_updates_serializes_in_camel_case() {
+        let action = Action::Internal {
+            command: InternalCommand::CheckForUpdates,
+        };
+        assert_eq!(
+            serde_json::to_value(&action).unwrap(),
+            json!({"type": "internal", "command": "checkForUpdates"})
         );
     }
 }

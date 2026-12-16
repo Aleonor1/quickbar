@@ -22,6 +22,7 @@ pub mod settings;
 pub mod shell;
 pub mod system;
 pub mod text;
+pub mod update;
 pub mod web;
 pub mod windows;
 

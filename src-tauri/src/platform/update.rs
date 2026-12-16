@@ -58,7 +58,13 @@ mod windows {
     /// and, in a release build, starts the updater thread: automatic checks
     /// when `auto_update` is on, and the command and the tray item either way.
     pub fn start(app: &AppHandle, auto_update: bool) {
-        let dir = update_dir();
+        let dir = match app.path().app_local_data_dir() {
+            Ok(local_data) => update_dir(&local_data),
+            Err(e) => {
+                log::warn!("updater off: no local data folder: {e}");
+                return;
+            }
+        };
         if let Err(e) = cleanup(&dir) {
             log::warn!("remove {}: {e}", dir.display());
         }
@@ -85,7 +91,7 @@ mod windows {
         let schedule = Schedule::new(auto_update, unix_now());
         let updater = Updater::new(current, installed);
         let app = app.clone();
-        std::thread::spawn(move || run(&app, &requests, schedule, updater));
+        std::thread::spawn(move || run(&app, &requests, &dir, schedule, updater));
     }
 
     /// Asks the updater thread and waits at most `ANSWER_WAIT` for its text.
@@ -110,6 +116,7 @@ mod windows {
     fn run(
         app: &AppHandle,
         requests: &Receiver<Reply>,
+        dir: &Path,
         mut schedule: Schedule,
         mut updater: Updater,
     ) {
@@ -118,9 +125,9 @@ mod windows {
             let now = unix_now();
             if schedule.due(now) {
                 schedule.attempted(now);
-                check(app, requests, &mut updater, &http, None);
+                check(app, requests, dir, &mut updater, &http, None);
             } else if let Some(reply) = next_request(requests, schedule.wait_secs(now)) {
-                check(app, requests, &mut updater, &http, Some(reply));
+                check(app, requests, dir, &mut updater, &http, Some(reply));
             }
         }
     }
@@ -130,6 +137,7 @@ mod windows {
     fn check(
         app: &AppHandle,
         requests: &Receiver<Reply>,
+        dir: &Path,
         updater: &mut Updater,
         http: &Ureq,
         reply: Option<Reply>,
@@ -148,7 +156,7 @@ mod windows {
             let _ = reply.send(answer);
         }
         if let Ok(Decision::Install(install)) = decision {
-            install_when_hidden(app, requests, updater, http, &install);
+            install_when_hidden(app, requests, dir, updater, http, &install);
         }
     }
 
@@ -158,13 +166,14 @@ mod windows {
     fn install_when_hidden(
         app: &AppHandle,
         requests: &Receiver<Reply>,
+        dir: &Path,
         updater: &mut Updater,
         http: &Ureq,
         install: &Install,
     ) {
         let version = install.version;
         let written = updater.download(http, install).and_then(|body| {
-            write_installer(&update_dir(), version, &body)
+            write_installer(dir, version, &body)
                 .map_err(|e| format!("write the quickbar {version} installer: {e}"))
         });
         let path = match written {
@@ -220,10 +229,15 @@ mod windows {
             .unwrap_or(false)
     }
 
-    /// `%TEMP%\quickbar-update`: a downloaded installer lives here until it
-    /// has started; the next start removes the folder.
-    fn update_dir() -> PathBuf {
-        std::env::temp_dir().join("quickbar-update")
+    /// `<local_data>\update`, where `local_data` is Tauri's
+    /// `app_local_data_dir` (`%LOCALAPPDATA%\dev.quickbar.app`, beside the
+    /// icon cache). Only this user can write there, so no other account can
+    /// swap the folder between the check and the start, and it is not the
+    /// install folder (`%LOCALAPPDATA%\quickbar`) that the installer
+    /// replaces. A downloaded installer lives here until it has started; the
+    /// next start removes the folder.
+    fn update_dir(local_data: &Path) -> PathBuf {
+        local_data.join("update")
     }
 
     /// Writes the verified `body` as the installer of `version` in a folder
@@ -570,8 +584,31 @@ mod windows {
         }
 
         #[test]
-        fn the_update_folder_is_in_temp_and_a_test_binary_is_not_installed() {
-            assert_eq!(update_dir(), std::env::temp_dir().join("quickbar-update"));
+        fn the_update_folder_is_in_local_app_data_outside_temp_and_the_install_folder() {
+            // What `app_local_data_dir` resolves to in Tauri 2: the local data
+            // folder joined with the bundle identifier. Canonical paths, so a
+            // short (8.3) temp path compares as the long one.
+            let config: serde_json::Value =
+                serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+            let local = fs::canonicalize(dirs::data_local_dir().unwrap()).unwrap();
+            let dir = update_dir(&local.join(config["identifier"].as_str().unwrap()));
+            assert_eq!(dir, local.join("dev.quickbar.app").join("update"));
+            let temp = fs::canonicalize(std::env::temp_dir()).unwrap();
+            assert!(
+                !dir.starts_with(&temp),
+                "{} is in {}",
+                dir.display(),
+                temp.display()
+            );
+            // The per-user installer installs to %LOCALAPPDATA%\<productName>.
+            let install = local.join(config["productName"].as_str().unwrap());
+            assert!(
+                !dir.starts_with(&install),
+                "{} is in {}",
+                dir.display(),
+                install.display()
+            );
+            // A test binary has no uninstall.exe next to it.
             assert!(!is_installed());
         }
 

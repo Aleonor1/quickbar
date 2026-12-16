@@ -1,7 +1,7 @@
 ---
 id: QB-22
 title: quickbar updates itself from GitHub Releases
-status: In Review
+status: Done
 effort: HIGH
 epic: EPIC-2
 depends_on: []
@@ -80,3 +80,4 @@ The command is an ordinary command row with the `>` glyph; its answer appears in
 * 2026-12-16 impl-QB-22: pull request #22 opened against epic/EPIC-2-quickbar-v2 (head e11c0be; Windows CI run 49752302127 green on it). Status moved to In Review (To Do through In Progress in one step; standing approval from Aleonor1 covers the routine write).
 * 2026-12-16 impl-QB-22: review round 1 at e9321b2 (REVISE, 1 Major and 4 Minors; QA PASS, UI PASS) fixed after merging the epic with QB-18 (5ac917d): the demo matches whole words (75fa815); in 8fcd79e the installer folder is made afresh and the installer is checked again through a read-only-share handle held until ShellExecuteW returns, the API answer is accepted only from api.github.com, 120 s is a per-read timeout, a build whose version is not three numbers starts no updater, and the updated-from argument is read from args_os(). Windows CI run 49758108114 green on 8fcd79e. Threads #1 to #5 answered and resolved. The epic merged again with QB-19 (7973b09).
 * 2026-12-16 impl-QB-22: coordinator-approved deviation (review round 2, R2-1, Major): the downloaded installer moves from `%TEMP%\quickbar-update\` to `%LOCALAPPDATA%\dev.quickbar.app\update\` (Tauri's `app_local_data_dir` plus `update`). A shared TEMP let another account replace the folder with a junction between the check and the start; only this user can write in the local data folder, and it is not the install folder `%LOCALAPPDATA%\quickbar`. The fresh folder, `create_new`, the read-only-share handle, the second length and SHA-256 check and the held handle stay. Nothing in %TEMP% is removed (no release ever wrote `%TEMP%\quickbar-update\`).
+* 2026-12-16 coordinator: round 3 QA PASS, UI PASS, review PASS at a3e69d7 (Windows CI run 49763955794 green on a3e69d7: shell 27 passed 1 ignored, core 316); merged into epic/EPIC-2-quickbar-v2 as e7fba87 (local PR #22). One QA Minor (create the parent of the update folder) goes to the epic polish story. Manual rows "QB-22 Automatic updates" stay open for the Windows hand-over after v0.3.0 is published.

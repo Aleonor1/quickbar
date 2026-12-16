@@ -1,7 +1,7 @@
 ---
 id: QB-19
 title: Switch to an open window by name
-status: In Progress
+status: In Review
 effort: HIGH
 epic: EPIC-2
 depends_on: []
@@ -65,3 +65,4 @@ On Windows, after installing the build of this head: the manual-test rows of thi
 ## Delivery log
 
 - 2026-12-16 impl-QB-19: In Progress on branch `story/QB-19-window-switcher` from `epic/EPIC-2-quickbar-v2` at 1eb2a8c (standing approval of Aleonor1 for this build).
+- 2026-12-16 impl-QB-19: pull request #21 opened against epic/EPIC-2-quickbar-v2 (code head 737c5bc; CI run 49752366316 green on Linux and Windows, the four Win32 window tests passed), status In Progress to In Review. Routine write under the standing approval from Aleonor1 for QB-19.

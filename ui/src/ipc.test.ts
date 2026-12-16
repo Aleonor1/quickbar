@@ -204,6 +204,9 @@ describe("demo backend", () => {
 
   it("lists Check for quickbar updates for update and check queries, and answers it in the footer with the bar open", async () => {
     const backend = createDemoBackend(now);
+    const emptyBar = async () => (await backend.search("")).map((item) => item.id);
+    // The row is not an empty-bar entry of its own.
+    expect(await emptyBar()).not.toContain("cmd:update");
     expect(DEMO_UPDATE.item).toEqual({
       id: "cmd:update",
       title: "Check for quickbar updates",
@@ -214,8 +217,8 @@ describe("demo backend", () => {
     for (const query of ["update", "Updates", "check for", "Check for quickbar updates"]) {
       expect((await backend.search(query)).slice(0, -1)).toEqual([DEMO_UPDATE.item]);
     }
-    // Other queries keep their results, as the clear command does.
-    for (const query of ["quickbar", "o", "chrome"]) {
+    // Other queries keep their results, as the clear command does, and only whole words match.
+    for (const query of ["quickbar", "o", "chrome", "checkbook", "updated", "checking"]) {
       expect((await backend.search(query)).map((item) => item.id)).not.toContain("cmd:update");
     }
     expect(await backend.execute("cmd:update", false)).toEqual({
@@ -223,7 +226,8 @@ describe("demo backend", () => {
       message: "quickbar 0.3.0 is up to date.",
       keepOpen: true,
     });
-    expect((await backend.search("")).map((item) => item.id)).toEqual(["cmd:update"]);
+    // Once run, it is a recent entry: the only one, after the copies.
+    expect((await emptyBar()).filter((id) => !id.startsWith("clip:"))).toEqual(["cmd:update"]);
   });
 
   it("asks for confirmation and runs on a second execute within 5 seconds", async () => {

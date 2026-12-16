@@ -107,7 +107,7 @@ export const DEMO_CLIPS: DemoEntry[] = [
 /** The clear command: listed for "clear clipboard" queries only, so other queries keep their results. */
 export const DEMO_CLEAR: DemoEntry = entry("cmd:clear-clipboard", "command", "Clear clipboard history", "quickbar command");
 
-/** The update check: listed for queries starting with "update" or "check", so other queries keep their results. */
+/** The update check: listed for queries whose first word is "update", "updates" or "check", so other queries keep their results. */
 export const DEMO_UPDATE: DemoEntry = entry("cmd:update", "command", "Check for quickbar updates", "quickbar 0.3.0", {
   message: "quickbar 0.3.0 is up to date.",
 });
@@ -184,7 +184,7 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
       }
       const found = DEMO_ENTRIES.filter((e) => words.every((w) => fold(e.item.title).includes(w))).map((e) => e.item);
       const clear = fold(DEMO_CLEAR.item.title).startsWith(words.join(" ")) ? [DEMO_CLEAR.item] : [];
-      const update = /^(update|check)/.test(words[0]) ? [DEMO_UPDATE.item] : [];
+      const update = /^(update|updates|check)$/.test(words[0]) ? [DEMO_UPDATE.item] : [];
       return [...found, ...clear, ...update, web];
     },
     async execute(id, alt) {

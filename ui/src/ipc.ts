@@ -48,6 +48,8 @@ export interface DemoEntry {
   /** What the alternate action does (Shift+Enter). */
   alt?: string;
   error?: string;
+  /** A done message for the footer; the bar stays open. */
+  message?: string;
 }
 
 function entry(id: string, kind: Kind, title: string, subtitle: string, more: Partial<DemoEntry> = {}): DemoEntry {
@@ -123,7 +125,12 @@ export const DEMO_CLIPS: DemoEntry[] = [
 /** The clear command: listed for "clear clipboard" queries only, so other queries keep their results. */
 export const DEMO_CLEAR: DemoEntry = entry("cmd:clear-clipboard", "command", "Clear clipboard history", "quickbar command");
 
-const ALL_ENTRIES = [...DEMO_ENTRIES, ...DEMO_CLIPS, DEMO_CLEAR];
+/** The update check: listed for queries whose first word is "update", "updates" or "check", so other queries keep their results. */
+export const DEMO_UPDATE: DemoEntry = entry("cmd:update", "command", "Check for quickbar updates", "quickbar 0.3.0", {
+  message: "quickbar 0.3.0 is up to date.",
+});
+
+const ALL_ENTRIES = [...DEMO_ENTRIES, ...DEMO_CLIPS, DEMO_CLEAR, DEMO_UPDATE];
 
 const WEB_SEARCH_ID = "web:search";
 
@@ -195,7 +202,8 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
       }
       const found = DEMO_ENTRIES.filter((e) => words.every((w) => fold(e.item.title).includes(w))).map((e) => e.item);
       const clear = fold(DEMO_CLEAR.item.title).startsWith(words.join(" ")) ? [DEMO_CLEAR.item] : [];
-      return [...found, ...clear, web];
+      const update = /^(update|updates|check)$/.test(words[0]) ? [DEMO_UPDATE.item] : [];
+      return [...found, ...clear, ...update, web];
     },
     async execute(id, alt) {
       calls.push({ method: "execute", args: [id, alt] });
@@ -212,6 +220,7 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
       if (found === DEMO_CLEAR) clips = [];
       // A copied text and a window are not learned, as in the core.
       if (!DEMO_CLIPS.includes(found) && found.item.kind !== "window") recent = [id, ...recent.filter((r) => r !== id)];
+      if (found.message) return { status: "done", message: found.message, keepOpen: true };
       return { status: "done", message: null, keepOpen: false };
     },
     async hide() {

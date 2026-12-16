@@ -9,7 +9,7 @@ quickbar is an instant, Spotlight-style launcher for Windows: Alt+Space opens a 
 3. **Instant by construction.** The process stays resident and the window is hidden, never destroyed. Showing it does no I/O and no indexing: every index is built in the background at startup and kept current by watchers. A keystroke searches in memory only; anything slower runs asynchronously and never blocks the list.
 4. **The UI is dumb.** `ui/src` renders what the backend returns and sends keys and selections back through one IPC module (`ui/src/ipc.ts`). Tests mock that module; the Playwright suite mocks the Tauri IPC.
 5. **Windows and Linux both build.** Linux runs every gate; Windows CI builds the installer and runs the tests. Never use a POSIX-only path or API in the core.
-6. **Privacy.** Clipboard history stays in memory only and skips content password managers mark as excluded. Nothing leaves the machine except the web search the user asks for.
+6. **Privacy.** Clipboard history stays in memory only and skips content password managers mark as excluded. Nothing leaves the machine except the web search the user asks for and the update check against GitHub Releases (the request carries only quickbar's version), which `autoUpdate: false` turns off.
 
 ## Gates
 

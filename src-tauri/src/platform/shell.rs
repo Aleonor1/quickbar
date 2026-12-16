@@ -56,14 +56,28 @@ pub fn apply_window_effect(app: &AppHandle) {
 #[cfg(not(windows))]
 pub fn apply_window_effect(_app: &AppHandle) {}
 
-/// Shows `text` as a balloon from a temporary tray icon.
+/// Shows `text` as a balloon from a temporary tray icon, with a warning icon.
 #[cfg(windows)]
 pub fn notify(title: &str, text: &str) {
+    balloon(title, text, "Warning");
+}
+
+/// Shows `text` as a balloon with an information icon: the update messages.
+#[cfg(windows)]
+pub fn notify_info(title: &str, text: &str) {
+    balloon(title, text, "Info");
+}
+
+/// `icon` is a `ToolTipIcon` name: "Warning" or "Info".
+#[cfg(windows)]
+fn balloon(title: &str, text: &str, icon: &str) {
     const SCRIPT: &str = "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \
+        $i = $env:QB_NOTIFY_ICON; \
         $n = New-Object System.Windows.Forms.NotifyIcon; \
-        $n.Icon = [System.Drawing.SystemIcons]::Warning; $n.Visible = $true; \
+        $n.Icon = if ($i -eq 'Info') { [System.Drawing.SystemIcons]::Information } \
+        else { [System.Drawing.SystemIcons]::Warning }; $n.Visible = $true; \
         $n.ShowBalloonTip(8000, $env:QB_NOTIFY_TITLE, $env:QB_NOTIFY_TEXT, \
-        [System.Windows.Forms.ToolTipIcon]::Warning); Start-Sleep -Seconds 9; $n.Dispose()";
+        [System.Windows.Forms.ToolTipIcon]$i); Start-Sleep -Seconds 9; $n.Dispose()";
     let started = super::command("powershell")
         .args([
             "-NoProfile",
@@ -75,6 +89,7 @@ pub fn notify(title: &str, text: &str) {
         ])
         .env("QB_NOTIFY_TITLE", title)
         .env("QB_NOTIFY_TEXT", text)
+        .env("QB_NOTIFY_ICON", icon)
         .spawn();
     if let Err(e) = started {
         log::warn!("notification: {e}");
@@ -84,3 +99,7 @@ pub fn notify(title: &str, text: &str) {
 /// Shows `text` as a balloon from a temporary tray icon (Windows only).
 #[cfg(not(windows))]
 pub fn notify(_title: &str, _text: &str) {}
+
+/// Shows `text` as a balloon with an information icon (Windows only).
+#[cfg(not(windows))]
+pub fn notify_info(_title: &str, _text: &str) {}

@@ -16,6 +16,8 @@ Tested in a release build with up to 200,000 indexed files (the default `fileMax
 2. Run it. The installer needs no admin rights: it installs for your user only.
 3. The build is not code-signed yet, so Windows SmartScreen asks for confirmation the first time: choose "More info", then "Run anyway".
 
+Later versions arrive by themselves. An installed quickbar checks GitHub Releases a minute after it starts and then once a day; when a newer version is out it downloads `quickbar-setup.exe`, checks that its SHA-256 equals the digest GitHub reports, and installs it silently while the bar is hidden. quickbar then restarts and a notification names the new version; your settings and learned picks stay. The update is not downloaded by a browser, so SmartScreen is not expected to ask again. The portable exe only tells you that a new version exists: download it from the Releases page.
+
 To uninstall, open Windows Settings, Apps, find quickbar, and choose Uninstall.
 
 Maintainers: a release is made by pushing a tag `v<version>` (it must equal the version in `src-tauri/tauri.conf.json`) or by publishing a release in the GitHub web UI (Releases, "Draft a new release", new tag, Publish). CI attaches the installer and the portable exe within about 15 minutes; a release made in the UI keeps its own title and notes.
@@ -47,6 +49,7 @@ quickbar runs from the tray and only one copy runs at a time: starting it again 
 | Open quickbar | Shows the bar |
 | Launch at login | Starts quickbar when you sign in to Windows (on by default); the choice is saved in `settings.json` as `launchAtLogin` |
 | Open settings | Opens `settings.json` in your default editor |
+| Check for updates | Checks GitHub Releases for a newer quickbar now and shows the answer as a notification |
 | Quit | Exits quickbar |
 
 The settings file is `%APPDATA%\dev.quickbar.app\settings.json`. If another app already uses the hotkey, quickbar shows a notification and keeps running: change `hotkey` in the file and type `reload` in the bar. On Windows 11 the bar uses the Mica backdrop and on Windows 10 acrylic.
@@ -58,10 +61,15 @@ Reloading re-applies only some keys. The rest are read when quickbar starts, so 
 | `hotkey`, `maxResults`, `hideOnBlur` | On reload (type `reload` in the bar) |
 | `webSearchName`, `webSearchUrl`, `fileRoots`, `fileExcludes`, `fileMaxEntries`, `clipboardHistorySize`, `clipboardOnEmptyBar` | After a restart of quickbar |
 | `launchAtLogin` | After a restart when edited in the file; the tray menu checkbox applies it at once |
+| `autoUpdate` | After a restart of quickbar |
 
 `clipboardOnEmptyBar` (default `10`) is how many of your newest copies the empty bar lists. Set it to `0` to list none, for example before you share your screen, since the bar then shows what you copied every time it opens.
 
 The footer says "Settings reloaded" whenever there was no problem with the file or the hotkey, whichever keys you changed.
+
+To check for a new version now, type `update` and run "Check for quickbar updates" (or use the tray item): the footer says "quickbar 0.3.0 is up to date." or which version installs when the bar closes. `autoUpdate` (default `true`) turns the automatic check at start and once a day on or off; the command and the tray item check either way.
+
+Privacy: nothing leaves your PC except the web searches you run and the update check against GitHub Releases, which sends only quickbar's version (GitHub also sees your IP address, as with any request). Set `autoUpdate` to `false` to stop the automatic check.
 
 ## Develop
 

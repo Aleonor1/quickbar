@@ -1,7 +1,7 @@
 ---
 id: QB-22
 title: quickbar updates itself from GitHub Releases
-status: To Do
+status: In Review
 effort: HIGH
 epic: EPIC-2
 depends_on: []
@@ -41,9 +41,9 @@ As a user, I always run the newest quickbar without downloading installers or cl
 - Core `settings`: `autoUpdate` (bool, default true), read at start. With `false` there is no automatic check; the command still checks and installs, because the user asked.
 - Shell `platform/update.rs` (`cfg(windows)`; elsewhere the command answers "Not supported on this system" and no thread starts):
   - `Http` over `ureq` 3 as a Windows-only dependency with native TLS (SChannel, Windows certificate store), https only, User-Agent `quickbar/<version>`, `Accept: application/vnd.github+json` for the API, connect timeout 10 s, read timeout 120 s, the byte cap enforced while reading.
-  - The updater thread: evaluates the schedule every hour when `autoUpdate` is on; on `Install` downloads and verifies, writes the file to `%TEMP%\quickbar-update\quickbar-setup-<version>.exe`, waits until the bar is hidden (checks every 30 s), starts it with `installer_args` through `ShellExecuteW` (as the Tauri updater does) and quits quickbar the way the Quit command does. A start failure is logged and quickbar keeps running.
+  - The updater thread: evaluates the schedule every hour when `autoUpdate` is on; on `Install` downloads and verifies, writes the file to `%LOCALAPPDATA%\dev.quickbar.app\update\quickbar-setup-<version>.exe` (was `%TEMP%\quickbar-update\`; see the Delivery log, R2-1), waits until the bar is hidden (checks every 30 s), starts it with `installer_args` through `ShellExecuteW` (as the Tauri updater does) and quits quickbar the way the Quit command does. A start failure is logged and quickbar keeps running.
   - Installed versus portable: an `uninstall.exe` next to the running exe means installed.
-  - At startup: delete `%TEMP%\quickbar-update\`; when the arguments carry `--updated-from`, show the notification. Debug builds never check automatically and the command says updates are off.
+  - At startup: delete `%LOCALAPPDATA%\dev.quickbar.app\update\`; when the arguments carry `--updated-from`, show the notification. Debug builds never check automatically and the command says updates are off.
   - Logging: versions, URLs and errors only.
 - Shell `executor.rs`: `CheckForUpdates` asks the updater thread and waits at most 10 s for the answer text. `tray.rs`: a "Check for updates" item that runs the same check and shows the answer as a notification. `platform/shell.rs`: `notify` gains an information icon for these messages (the hotkey warning keeps its warning icon).
 - Demo backend: the command row; executing it returns `done` with "quickbar 0.3.0 is up to date." and `keepOpen: true`.
@@ -76,3 +76,7 @@ The command is an ordinary command row with the `>` glyph; its answer appears in
 - Keep two-factor sign-in on for the GitHub account: it protects every installed copy's updates.
 
 ## Delivery log
+
+* 2026-12-16 impl-QB-22: pull request #22 opened against epic/EPIC-2-quickbar-v2 (head e11c0be; Windows CI run 49752302127 green on it). Status moved to In Review (To Do through In Progress in one step; standing approval from Aleonor1 covers the routine write).
+* 2026-12-16 impl-QB-22: review round 1 at e9321b2 (REVISE, 1 Major and 4 Minors; QA PASS, UI PASS) fixed after merging the epic with QB-18 (5ac917d): the demo matches whole words (75fa815); in 8fcd79e the installer folder is made afresh and the installer is checked again through a read-only-share handle held until ShellExecuteW returns, the API answer is accepted only from api.github.com, 120 s is a per-read timeout, a build whose version is not three numbers starts no updater, and the updated-from argument is read from args_os(). Windows CI run 49758108114 green on 8fcd79e. Threads #1 to #5 answered and resolved. The epic merged again with QB-19 (7973b09).
+* 2026-12-16 impl-QB-22: coordinator-approved deviation (review round 2, R2-1, Major): the downloaded installer moves from `%TEMP%\quickbar-update\` to `%LOCALAPPDATA%\dev.quickbar.app\update\` (Tauri's `app_local_data_dir` plus `update`). A shared TEMP let another account replace the folder with a junction between the check and the start; only this user can write in the local data folder, and it is not the install folder `%LOCALAPPDATA%\quickbar`. The fresh folder, `create_new`, the read-only-share handle, the second length and SHA-256 check and the held handle stay. Nothing in %TEMP% is removed (no release ever wrote `%TEMP%\quickbar-update\`).

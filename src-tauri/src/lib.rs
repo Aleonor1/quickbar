@@ -85,6 +85,7 @@ pub fn run() {
             // A hotkey that cannot be registered falls back to the default.
             window::register_hotkey(app.handle(), &settings.hotkey);
             tray::init(app.handle(), &settings.hotkey, settings.launch_at_login);
+            platform::update::start(app.handle(), settings.auto_update);
             Ok(())
         })
         .run(tauri::generate_context!())

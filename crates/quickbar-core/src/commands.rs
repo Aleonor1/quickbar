@@ -1,4 +1,5 @@
-//! quickbar's own commands: quit, open settings, reload settings.
+//! quickbar's own commands: quit, open settings, reload settings, check for
+//! updates.
 
 use crate::item::{Action, InternalCommand, Kind, ResultItem};
 use crate::matcher::{score, Query, Target};
@@ -24,7 +25,7 @@ impl CommandsProvider {
                 InternalCommand::ReloadSettings,
             ),
         ];
-        let commands = commands
+        let mut commands: Vec<_> = commands
             .into_iter()
             .map(|(id, title, command)| {
                 let item = ResultItem {
@@ -37,6 +38,17 @@ impl CommandsProvider {
                 (Target::new(title), item, Action::Internal { command })
             })
             .collect();
+        // The update check names the running version (QB-22).
+        let title = "Check for quickbar updates";
+        let update = ResultItem {
+            id: "cmd:update".into(),
+            title: title.into(),
+            subtitle: format!("quickbar {}", crate::version()),
+            kind: Kind::Command,
+            icon: None,
+        };
+        let command = InternalCommand::CheckForUpdates;
+        commands.push((Target::new(title), update, Action::Internal { command }));
         CommandsProvider { commands }
     }
 }
@@ -113,6 +125,7 @@ mod tests {
             ("Quit quickbar", "cmd:quit"),
             ("Open quickbar settings", "cmd:settings"),
             ("Reload quickbar settings", "cmd:reload"),
+            ("Check for quickbar updates", "cmd:update"),
         ] {
             let searched = search(title).into_iter().find(|c| c.item.id == id);
             let expected = searched.map(|c| Candidate {
@@ -124,6 +137,24 @@ mod tests {
         }
         assert_eq!(provider.lookup("cmd:nope", "nope"), None);
         assert_eq!(provider.lookup("sys:lock", "lock"), None);
+    }
+
+    #[test]
+    fn update_and_check_for_list_the_update_check_with_the_version() {
+        for query in ["update", "updates", "check for"] {
+            let found = search(query);
+            assert_eq!(found.len(), 1, "{query}");
+            let update = &found[0];
+            assert_eq!(update.item.id, "cmd:update");
+            assert_eq!(update.item.title, "Check for quickbar updates");
+            assert_eq!(
+                update.item.subtitle,
+                format!("quickbar {}", crate::version())
+            );
+            assert_eq!(update.item.kind, Kind::Command);
+            assert_eq!(update.action, internal(InternalCommand::CheckForUpdates));
+            assert!(update.remember);
+        }
     }
 
     #[test]

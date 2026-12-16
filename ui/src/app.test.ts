@@ -456,6 +456,21 @@ describe("window rows", () => {
     expect(row.querySelector(".subtitle")!.textContent).toBe("Window · EXCEL.EXE");
   });
 
+  it("shows the program's icon on a window row, the T glyph without one, and the glyph again on an image error", async () => {
+    const icon = "data:image/png;base64,iVBORw0KGgo=";
+    const paint: ResultItem = { ...book1, id: "win:5e6f", title: "Untitled - Paint", icon: null };
+    const ui = await mount({ excel: [{ ...book1, icon }, paint] });
+    await ui.type("excel");
+    const [withIcon, without] = ui.rows();
+    expect(withIcon.querySelector("img.icon")!.getAttribute("src")).toBe(icon);
+    expect(withIcon.querySelector(".glyph")).toBeNull();
+    expect(without.querySelector("img")).toBeNull();
+    expect(without.querySelector(".glyph")!.textContent).toBe("T");
+    withIcon.querySelector("img")!.dispatchEvent(new Event("error"));
+    expect(ui.rows()[0].querySelector("img")).toBeNull();
+    expect(ui.rows()[0].querySelector(".glyph")!.textContent).toBe("T");
+  });
+
   it("switches on Enter: execute first, then hide", async () => {
     const ui = await mount({ excel: [book1] });
     await ui.type("excel");

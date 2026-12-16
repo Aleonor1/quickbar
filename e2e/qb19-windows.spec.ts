@@ -23,7 +23,9 @@ test("J10: excel lists the Excel window first and the app below it, and Enter sw
   const windowRow = options.first();
   await expect(windowRow.locator(".title")).toHaveText("Book1 - Excel");
   await expect(windowRow.locator(".subtitle")).toHaveText("Window · EXCEL.EXE");
-  await expect(windowRow.locator(".glyph")).toHaveText("T");
+  // QB-20: the Excel window shows Excel's icon in the glyph's place.
+  await expect(windowRow.locator("img.icon")).toBeVisible();
+  await expect(windowRow.locator(".glyph")).toHaveCount(0);
   await expect(windowRow).toHaveAttribute("aria-selected", "true");
   const appRow = options.nth(1);
   await expect(appRow.locator(".title")).toHaveText("Excel");

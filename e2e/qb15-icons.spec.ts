@@ -39,7 +39,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     const search = await open(page);
     await search.fill("o");
-    await expect(page.locator("img.icon")).toHaveCount(2);
+    // The two apps with an icon and, since QB-20, the Excel window ("o" is not in the Chrome window's title).
+    await expect(page.locator("img.icon")).toHaveCount(3);
     // Every rule at every impact, except the page-level best practice that
     // the launcher (one search box, no heading) has failed since QB-1.
     const { violations } = await new AxeBuilder({ page }).disableRules(["page-has-heading-one"]).analyze();

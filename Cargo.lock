@@ -3002,7 +3002,7 @@ dependencies = [
 
 [[package]]
 name = "quickbar"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "arboard",
  "dirs 7.0.0",
@@ -3027,7 +3027,7 @@ dependencies = [
 
 [[package]]
 name = "quickbar-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "png",

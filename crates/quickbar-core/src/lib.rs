@@ -49,7 +49,7 @@ pub(crate) mod tests {
 
     #[test]
     fn version_matches_the_package() {
-        assert_eq!(version(), "0.2.0");
+        assert_eq!(version(), "0.3.0");
         assert_eq!(APP_NAME, "quickbar");
     }
 }

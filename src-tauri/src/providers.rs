@@ -7,6 +7,7 @@ use quickbar_core::apps::AppsProvider;
 use quickbar_core::calc::CalcProvider;
 use quickbar_core::commands::CommandsProvider;
 use quickbar_core::engine::Engine;
+use quickbar_core::everything::EverythingProvider;
 use quickbar_core::files::FileProvider;
 use quickbar_core::icons::IconStore;
 use quickbar_core::settings::Settings;
@@ -45,6 +46,17 @@ pub fn register(engine: &mut Engine, settings: &Settings, app: &AppHandle) {
     ));
     engine.add_provider(Box::new(files.clone()));
     files_watch::start(files, settings, app.clone());
+
+    // QB-21: files anywhere on the PC from Everything, after the own index.
+    if settings.use_everything {
+        let everything = Arc::new(EverythingProvider::new(
+            files_watch::roots(settings),
+            Box::new(files_watch::now),
+            dirs::home_dir(),
+        ));
+        engine.add_provider(Box::new(everything.clone()));
+        platform::everything::start(everything, settings, app);
+    }
 
     // QB-3 calculator
     engine.add_provider(Box::new(CalcProvider));

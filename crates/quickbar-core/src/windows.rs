@@ -425,10 +425,10 @@ mod tests {
         results.iter().map(|r| r.id.as_str()).collect()
     }
 
-    /// The Excel app and quickbar's windows provider over Book1 and a Chrome
-    /// window.
+    /// `apps` and the windows provider over Book1 and a Chrome window, shared
+    /// as the shell shares it with its snapshot thread.
     fn excel_engine(apps: Vec<&'static str>) -> Engine {
-        let windows = WindowsProvider::new(OWN_PID);
+        let windows = Arc::new(WindowsProvider::new(OWN_PID));
         windows.publish(vec![
             book1(),
             window(0x3C4D, "Inbox - Google Chrome", CHROME),
@@ -478,7 +478,11 @@ mod tests {
         let (usage, _) = Usage::load(&path);
         assert_eq!(usage.picks("win:1a2b", "book"), 0);
         assert_eq!(usage.weight("win:1a2b", 30), 0.0);
-        // The empty query never lists a window.
+        // The empty query never lists a window, even one a usage file names.
+        assert!(engine.search("").is_empty());
+        let mut usage = Usage::default();
+        usage.record("win:1a2b", "book", 40);
+        engine.set_usage(usage);
         assert!(engine.search("").is_empty());
     }
 

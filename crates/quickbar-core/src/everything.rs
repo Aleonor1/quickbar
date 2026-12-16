@@ -358,11 +358,11 @@ impl Provider for EverythingProvider {
 mod tests {
     use super::*;
     use crate::apps::{AppEntry, AppLaunch, AppSource, AppsProvider};
+    use crate::clipboard::ClipboardProvider;
     use crate::engine::{Engine, Outcome};
     use crate::files::{build_index, FileProvider, MAX_DEPTH};
     use crate::item::{Action, Kind};
     use crate::matcher::{score, Tier};
-    use crate::provider::tests::item;
     use crate::provider::BY_ID;
     use crate::settings::Settings;
     use crate::tests::temp_dir;
@@ -864,37 +864,46 @@ mod tests {
         assert_eq!(titles(&engine), ["raport buget.docx", "Bugetar"]);
     }
 
-    /// One result outside the priority list, first by its own order.
-    struct Other;
-
-    impl Provider for Other {
-        fn id(&self) -> &'static str {
-            "other"
-        }
-
-        fn search(&self, query: &Query, out: &mut Vec<Candidate>) {
-            if let Some(matched) = score(query, &Target::new("buget.xlsx")) {
-                let action = Action::Open {
-                    target: "other".into(),
-                };
-                out.push(Candidate {
-                    order: u32::MAX,
-                    ..Candidate::new(item("other:buget", "buget.xlsx"), action, matched)
-                });
-            }
-        }
+    // The engine's provider priority: Everything after the own index and
+    // before the clipboard, on a full tie of match and use.
+    #[test]
+    fn on_a_tie_everything_comes_before_the_clipboard_command() {
+        let (everything, _) = provider();
+        let folder = entry(Path::new("/d/Clear clipboard history"), true, 0);
+        everything.publish("clear clipboard history", vec![folder]);
+        let mut engine = Engine::new(Settings::default());
+        engine.add_provider(Box::new(ClipboardProvider::new(10, Box::new(|| NOW))));
+        engine.add_provider(Box::new(Arc::clone(&everything)));
+        let found: Vec<String> = engine
+            .search("clear clipboard history")
+            .into_iter()
+            .map(|r| r.id)
+            .collect();
+        assert_eq!(
+            found,
+            ["file:/d/Clear clipboard history", "cmd:clear-clipboard"]
+        );
     }
 
-    // The engine's provider priority: Everything right after the own index.
+    // A whole-disk file picked in this process is a recent item: found again
+    // by its id, without I/O. Everything itself lists nothing on the empty bar.
     #[test]
-    fn on_a_tie_everything_comes_before_providers_outside_the_list() {
+    fn a_picked_whole_disk_file_shows_as_recent_on_the_empty_bar() {
         let (everything, _) = provider();
         everything.publish("buget", vec![file("/d/buget.xlsx")]);
+        let mut empty = Vec::new();
+        everything.empty(&mut empty);
+        assert!(empty.is_empty());
         let mut engine = Engine::new(Settings::default());
-        engine.add_provider(Box::new(Other));
         engine.add_provider(Box::new(Arc::clone(&everything)));
-        let found: Vec<String> = engine.search("buget").into_iter().map(|r| r.id).collect();
-        assert_eq!(found, ["file:/d/buget.xlsx", "other:buget"]);
+        assert!(engine.search("").is_empty());
+        engine.search("buget");
+        assert!(matches!(
+            engine.execute("file:/d/buget.xlsx", false, NOW),
+            Outcome::Run { .. }
+        ));
+        let recent: Vec<String> = engine.search("").into_iter().map(|r| r.id).collect();
+        assert_eq!(recent, ["file:/d/buget.xlsx"]);
     }
 
     // Criterion 7.
@@ -1010,5 +1019,8 @@ mod tests {
                 log: None
             }
         );
+        search(&everything, "buget");
+        let served = everything.serve_next(&[], None, no_hits);
+        assert_eq!(served.log, Some("Everything available".into()));
     }
 }

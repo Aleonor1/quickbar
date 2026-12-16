@@ -168,3 +168,22 @@ Delete `%LOCALAPPDATA%\dev.quickbar.app\icons\` before row 1 to test a first sta
 | 7 | Run an app from the list, then show the bar with an empty query. | The recent app is listed with its icon. |
 | 8 | Switch Windows to dark mode and show the bar with app results. | The icons are drawn as they are (no theming); the rows stay readable. |
 | 9 | Quit quickbar, delete the folder `%LOCALAPPDATA%\dev.quickbar.app\icons\`, create an empty file named `icons` in its place, start quickbar, and type an app name. | Icons still show. The log has one "icons not saved: ..." warning naming that path, however many icons are read; after a restart the icons come after a few seconds instead of at once. Delete the file afterwards. |
+
+## QB-19 Window switching
+
+Open Excel (or any program with a document window), Chrome, and Notepad before row 1.
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Press Alt+Space and type `excel`. | The Excel window is the first row (for example "Book1 - Excel", subtitle "Window · EXCEL.EXE", glyph T), the Excel app below it. |
+| 2 | Press Enter. | The bar hides and the Excel window is in front, focused. |
+| 3 | Minimize Excel, show the bar, type `excel`, press Enter. | Excel is restored to its earlier size and is in front. |
+| 4 | Maximize Notepad, switch to another window, show the bar, type `notepad`, press Enter. | Notepad comes to the front still maximized. |
+| 5 | Open Settings (a Store app), switch away, show the bar and type part of its title (`settings`). Do the same with Calculator. Then minimize Settings, wait 10 seconds, show the bar, type `settings` and press Enter. | The Settings window is listed with the subtitle "Window · SystemSettings.exe" (Calculator: "Window · CalculatorApp.exe" or the name of its exe), not ApplicationFrameHost.exe; Enter brings it to the front. Minimized, Settings is still listed by its title, though its subtitle may read "Window · ApplicationFrameHost.exe" (note which one you see); Enter restores it and brings it to the front. |
+| 6 | Open a File Explorer window on `Documents`, switch away, show the bar, type `documents`. | The Explorer window "Documents" is listed (subtitle "Window · explorer.exe"); Enter brings it to the front. |
+| 7 | Open a second virtual desktop (Win+Ctrl+D), open Notepad there, switch back to the first desktop, show the bar and type `notepad`. | Only the Notepad window of the current desktop is listed. |
+| 8 | Open Notepad, then in a PowerShell window run `Start-Sleep 8; Stop-Process -Name notepad`. At once show the bar and type `notepad`; after the Notepad window has closed, press Enter. | The footer says "That window is closed. Search again." and the bar stays open. |
+| 9 | Start PowerShell as administrator, switch away, show the bar, type `administrator`, press Enter. Then minimize the admin window and do the same again. | Each time, the admin window comes to the front (restored, the second time), or the footer says "Windows did not let quickbar switch to that window." and the bar stays. The bar never hides while the admin window stays minimized. quickbar does not crash either way. |
+| 10 | With the bar open, type `quickbar`. | No row for quickbar's own window is listed (the quickbar commands still are). |
+| 11 | Type `excel`, press Down to select the Excel app row and press Enter. Show the bar and type `excel` again. | The Excel app is now the first row and the window below it: what you pick for a query outranks the window. |
+| 12 | Close every window, show the bar with an empty query. | No window is in the recent list, ever. Showing the bar and typing feel as instant as before this version. |

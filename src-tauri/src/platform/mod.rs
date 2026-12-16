@@ -9,6 +9,7 @@ use std::process::Command;
 pub mod files;
 pub mod power;
 pub mod shell;
+pub mod windows;
 
 /// A command that opens no console window.
 #[cfg(windows)]

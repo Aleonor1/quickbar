@@ -23,7 +23,10 @@ pub fn command_for(action: &Action) -> Option<CommandLine> {
             SystemCommand::SignOut => ("shutdown.exe", vec!["/l".into()]),
             SystemCommand::Sleep | SystemCommand::EmptyRecycleBin => return None,
         },
-        Action::Open { .. } | Action::CopyText { .. } | Action::Internal { .. } => return None,
+        Action::Open { .. }
+        | Action::CopyText { .. }
+        | Action::Internal { .. }
+        | Action::SwitchWindow { .. } => return None,
     };
     Some(CommandLine {
         program: program.into(),
@@ -104,5 +107,10 @@ mod tests {
         assert_eq!(command_for(&open), None);
         assert_eq!(command_for(&copy), None);
         assert_eq!(command_for(&quit), None);
+    }
+
+    #[test]
+    fn switching_to_a_window_has_no_command_line() {
+        assert_eq!(command_for(&Action::SwitchWindow { handle: 42 }), None);
     }
 }

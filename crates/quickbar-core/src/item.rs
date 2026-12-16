@@ -17,6 +17,8 @@ pub enum Kind {
     System,
     Clipboard,
     Command,
+    /// An open window (QB-19).
+    Window,
 }
 
 /// One row of the result list, as the UI renders it.
@@ -42,6 +44,7 @@ pub enum Action {
     CopyText { text: String },
     System { command: SystemCommand },
     Internal { command: InternalCommand },
+    SwitchWindow { handle: u64 },
 }
 
 /// Commands that act on the operating system session.
@@ -98,6 +101,16 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&item).unwrap()["icon"],
             json!("data:image/png;base64,iVBORw0KGgo=")
+        );
+    }
+
+    #[test]
+    fn a_window_result_and_its_switch_action_serialize_as_the_ui_reads() {
+        assert_eq!(serde_json::to_value(Kind::Window).unwrap(), json!("window"));
+        let action = Action::SwitchWindow { handle: 0x1a2b };
+        assert_eq!(
+            serde_json::to_value(&action).unwrap(),
+            json!({"type": "switchWindow", "handle": 6699})
         );
     }
 

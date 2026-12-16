@@ -7,7 +7,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: (...args: unknown[]) => listen
 
 import { chooseBackend, createDemoBackend, DEMO_CLEAR, DEMO_CLIPS, DEMO_ENTRIES, tauriBackend, type Kind } from "./ipc";
 
-const KINDS: Kind[] = ["app", "file", "folder", "calculator", "web", "system", "clipboard", "command"];
+const KINDS: Kind[] = ["app", "file", "folder", "calculator", "web", "system", "clipboard", "command", "window"];
 /** What the demo's empty bar lists before anything ran: the sample copies, newest first. */
 const CLIP_ITEMS = DEMO_CLIPS.map((entry) => entry.item);
 
@@ -215,6 +215,28 @@ describe("demo backend", () => {
     expect(await backend.execute("sys:restart", false)).toEqual(ask);
     await backend.search(" restart ");
     expect(await backend.execute("sys:restart", false)).toEqual({ status: "done", message: null, keepOpen: false });
+  });
+
+  it("lists the open Excel window above the Excel app, as the core's boost ranks it", async () => {
+    const backend = createDemoBackend(now);
+    const rows = async (query: string) => (await backend.search(query)).map((r) => [r.id, r.title, r.subtitle, r.kind]);
+    expect(await rows("excel")).toEqual([
+      ["win:1a2b", "Book1 - Excel", "Window · EXCEL.EXE", "window"],
+      ["app:excel", "Excel", "Application", "app"],
+      ["web:search", 'Search Google for "excel"', "www.google.com", "web"],
+    ]);
+    expect((await rows("pull requests"))[0]).toEqual(["win:3c4d", "Pull requests · GitHub", "Window · chrome.exe", "window"]);
+  });
+
+  it("switches to a window without listing it as recent, and a closed sample window says so", async () => {
+    const backend = createDemoBackend(now);
+    expect(await backend.execute("win:1a2b", false)).toEqual({ status: "done", message: null, keepOpen: false });
+    expect((await backend.search("")).filter((item) => item.id.startsWith("win:"))).toEqual([]);
+    expect(await backend.execute("win:5e6f", false)).toEqual({
+      status: "error",
+      message: "That window is closed. Search again.",
+      keepOpen: true,
+    });
   });
 
   it("reports errors and unknown ids", async () => {

@@ -94,6 +94,7 @@ pub fn show(app: &AppHandle) {
     warn(window.show(), "show window");
     warn(window.set_focus(), "focus window");
     warn(app.emit(SHOWN_EVENT, ()), "emit shown");
+    crate::platform::windows::request_snapshot(app);
 }
 
 fn place(window: &WebviewWindow) -> tauri::Result<()> {

@@ -49,19 +49,20 @@ pub fn query_text(text: &str, excludes: &[String], windows_dir: Option<&str>) ->
     if text.trim().chars().count() < MIN_CHARS {
         return None;
     }
-    // Windows names cannot hold a quote, so dropping one loses nothing.
-    let unquoted = |s: &str| s.replace('"', "");
+    // Windows names cannot hold a quote or a wildcard, so dropping one loses
+    // nothing; inside quotes Everything would still read `*` and `?`.
+    let literal = |s: &str| s.replace(['"', '*', '?'], "");
     let mut terms: Vec<String> = text
         .split_whitespace()
-        .map(unquoted)
+        .map(literal)
         .filter(|word| !word.is_empty())
         .map(|word| format!("\"{word}\""))
         .collect();
     if terms.is_empty() {
         return None;
     }
-    let excluded = excludes.iter().map(|name| unquoted(name));
-    let windows = windows_dir.map(|dir| unquoted(dir).trim_end_matches('\\').to_string());
+    let excluded = excludes.iter().map(|name| literal(name));
+    let windows = windows_dir.map(|dir| literal(dir).trim_end_matches('\\').to_string());
     terms.extend(
         excluded
             .filter(|name| !name.is_empty())
@@ -477,13 +478,23 @@ mod tests {
             Some(r#""say" "hi""#.into())
         );
         assert_eq!(query_text(r#"a"b"#, &[], None), Some(r#""ab""#.into()));
+        // Inside quotes Everything still reads `*` and `?` as wildcards, and
+        // Windows names cannot hold them, so they are dropped like quotes.
+        assert_eq!(query_text("a*b? c", &[], None), Some(r#""ab" "c""#.into()));
+        assert_eq!(query_text("?? ab", &[], None), Some(r#""ab""#.into()));
+        assert_eq!(query_text("**", &[], None), None);
         // A word that is only quotes is dropped; with no word left nothing is sent.
         assert_eq!(query_text(r#""" ab"#, &[], None), Some(r#""ab""#.into()));
         assert_eq!(query_text(r#""""#, &[], None), None);
-        // Excluded names and the Windows folder cannot close the quotes either.
+        // Excluded names and the Windows folder cannot close the quotes or
+        // widen the exclusion either.
         assert_eq!(
-            query_text("ab", &strings(&["x\"y", "", "\""]), Some("C:\\Win\"dows")),
-            Some(r#""ab" !"\xy\" !"C:\Windows\""#.into())
+            query_text(
+                "ab",
+                &strings(&["x\"y", "", "\"", "no*de?"]),
+                Some("C:\\Win\"dows")
+            ),
+            Some(r#""ab" !"\xy\" !"\node\" !"C:\Windows\""#.into())
         );
     }
 

@@ -138,12 +138,131 @@ fn database_loaded(client: &everything_ipc::wm::EverythingClient) -> Result<bool
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+    use everything_ipc::wm::EVERYTHING_IPC_IS_DB_LOADED;
     use quickbar_core::everything::{BACKOFF_SECS, TIMEOUT};
     use quickbar_core::matcher::Query;
     use quickbar_core::provider::Provider;
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::sync::mpsc;
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+    use std::sync::{mpsc, Mutex};
+    use std::thread::JoinHandle;
     use std::time::{Duration, Instant};
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, PostMessageW,
+        PostQuitMessage, RegisterClassW, MSG, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_COPYDATA,
+        WM_DESTROY, WM_USER, WNDCLASSW,
+    };
+
+    /// One test at a time looks for Everything: a fake one made by a test
+    /// would answer the others.
+    static EVERYTHING: Mutex<()> = Mutex::new(());
+
+    /// What the fake Everything answers when asked whether its database is
+    /// loaded.
+    static DB_LOADED: AtomicUsize = AtomicUsize::new(1);
+
+    /// Everything's IPC window as the adapter sees it: answers the database
+    /// question with `DB_LOADED`, takes every query and never replies to it.
+    unsafe extern "system" fn fake_everything(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        match msg {
+            WM_USER if wparam.0 == EVERYTHING_IPC_IS_DB_LOADED as usize => {
+                LRESULT(DB_LOADED.load(Ordering::SeqCst) as isize)
+            }
+            WM_COPYDATA => LRESULT(1),
+            WM_DESTROY => {
+                // SAFETY: ends the message loop of the thread that made the window.
+                unsafe { PostQuitMessage(0) };
+                LRESULT(0)
+            }
+            // SAFETY: the arguments are the ones Windows passed in.
+            _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+        }
+    }
+
+    /// A hidden top-level window of Everything's class on a thread that
+    /// pumps its messages, closed when dropped.
+    struct FakeEverything {
+        hwnd: usize,
+        thread: Option<JoinHandle<()>>,
+    }
+
+    impl FakeEverything {
+        fn start(db_loaded: usize) -> Self {
+            DB_LOADED.store(db_loaded, Ordering::SeqCst);
+            let (sender, created) = mpsc::channel();
+            let thread = std::thread::spawn(move || {
+                let class = w!("EVERYTHING_TASKBAR_NOTIFICATION");
+                // SAFETY: the class name is a static NUL-terminated string,
+                // the procedure lives as long as the process, and the window
+                // is used only by this thread's message loop and by messages.
+                unsafe {
+                    let instance = GetModuleHandleW(PCWSTR::null()).expect("module handle");
+                    let window_class = WNDCLASSW {
+                        lpfnWndProc: Some(fake_everything),
+                        hInstance: instance.into(),
+                        lpszClassName: class,
+                        ..Default::default()
+                    };
+                    // 0 when an earlier test registered it: the class stays.
+                    RegisterClassW(&window_class);
+                    let hwnd = CreateWindowExW(
+                        WINDOW_EX_STYLE(0),
+                        class,
+                        PCWSTR::null(),
+                        WINDOW_STYLE(0),
+                        0,
+                        0,
+                        0,
+                        0,
+                        None,
+                        None,
+                        Some(instance.into()),
+                        None,
+                    )
+                    .expect("fake Everything window");
+                    sender.send(hwnd.0 as usize).unwrap();
+                    let mut msg = MSG::default();
+                    while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                        DispatchMessageW(&msg);
+                    }
+                }
+            });
+            let hwnd = created.recv().expect("the window thread started");
+            FakeEverything {
+                hwnd,
+                thread: Some(thread),
+            }
+        }
+    }
+
+    impl Drop for FakeEverything {
+        fn drop(&mut self) {
+            // SAFETY: a plain message to the window this test made; its
+            // thread destroys it and ends its loop.
+            let _ = unsafe {
+                PostMessageW(
+                    Some(HWND(self.hwnd as *mut _)),
+                    WM_CLOSE,
+                    WPARAM(0),
+                    LPARAM(0),
+                )
+            };
+            if let Some(thread) = self.thread.take() {
+                let _ = thread.join();
+            }
+        }
+    }
+
+    fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+        EVERYTHING.lock().unwrap_or_else(|e| e.into_inner())
+    }
 
     fn type_query(provider: &EverythingProvider, text: &str) {
         provider.search(&Query::new(text), &mut Vec::new());
@@ -152,6 +271,7 @@ mod tests {
     // QB-21 criterion 8: Windows CI has no Everything installed.
     #[test]
     fn without_everything_the_adapter_reports_not_available_within_the_timeout() {
+        let _one = one_at_a_time();
         let started = Instant::now();
         let answer = ask(r#""quickbar-qb21-probe""#);
         let took = started.elapsed();
@@ -167,6 +287,7 @@ mod tests {
     // not held by the back-off the first failure starts (the core tests it).
     #[test]
     fn the_thread_keeps_serving_after_everything_is_not_available() {
+        let _one = one_at_a_time();
         let clock = AtomicU64::new(1_000);
         let provider = Arc::new(EverythingProvider::new(
             Vec::new(),
@@ -188,5 +309,32 @@ mod tests {
         assert_eq!(answers.recv_timeout(wait), Ok(true));
         type_query(&provider, "raport");
         assert_eq!(answers.recv_timeout(wait), Ok(true));
+    }
+
+    // An Everything that takes the query and never answers: the request
+    // still ends within the one-second budget, as a timeout.
+    #[test]
+    fn an_everything_that_never_answers_times_out_within_the_budget() {
+        let _one = one_at_a_time();
+        let _everything = FakeEverything::start(1);
+        let started = Instant::now();
+        let answer = ask(r#""quickbar-qb21-probe""#);
+        let took = started.elapsed();
+        assert_eq!(answer, Err("query timed out".into()));
+        assert!(
+            took <= TIMEOUT + Duration::from_millis(500),
+            "took {took:?}"
+        );
+    }
+
+    // An Everything still loading its database is not asked at all.
+    #[test]
+    fn an_everything_without_its_database_is_not_available() {
+        let _one = one_at_a_time();
+        let _everything = FakeEverything::start(0);
+        let started = Instant::now();
+        let answer = ask(r#""quickbar-qb21-probe""#);
+        assert_eq!(answer, Err("database not loaded".into()));
+        assert!(started.elapsed() <= TIMEOUT, "{:?}", started.elapsed());
     }
 }

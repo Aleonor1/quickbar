@@ -5,7 +5,7 @@ status: In Review
 effort: HIGH
 epic: EPIC-2
 depends_on: []
-shared_files: [crates/quickbar-core/src/lib.rs, crates/quickbar-core/src/engine.rs, crates/quickbar-core/src/settings.rs, src-tauri/src/providers.rs, src-tauri/src/platform/mod.rs, src-tauri/Cargo.toml, Cargo.lock, README.md, docs/manual-test.md, CHANGELOG.md]
+shared_files: [crates/quickbar-core/src/lib.rs, crates/quickbar-core/src/engine.rs, crates/quickbar-core/src/settings.rs, src-tauri/src/providers.rs, src-tauri/src/platform/mod.rs, src-tauri/Cargo.toml, Cargo.lock, README.md, docs/manual-test.md, CHANGELOG.md, ui/src/ipc.ts]
 track: full
 models: {implementer: large, qa: standard, ui: none, review: large}
 ---
@@ -57,7 +57,10 @@ As a user who keeps files on other drives and folders, I find any file by name f
 
 On Windows: install Everything from voidtools (free) with the "Everything Service" option, keep it running, then run the manual-test rows of this story.
 
+Known upstream issue (everything-ipc 0.1.4, `wm` `query()`): the crate posts a query before it stores the reply's sender, so an answer that arrives first is dropped. The request then times out after 1 s, quickbar backs off for 10 s, and the log shows "Everything not available: query timed out" followed by "Everything available". This is rare and fixes itself. Nothing in quickbar changes for it, and no upstream issue was filed from this run.
+
 ## Delivery log
 
 - 2026-12-16 impl-QB-21: In Progress on branch `story/QB-21-everything-search` from `epic/EPIC-2-quickbar-v2` at 197b890 (standing approval of Aleonor1 for this build).
 - 2026-12-16 impl-QB-21: PR #24 opened against `epic/EPIC-2-quickbar-v2` on head a5163fe (epic merged at 4b0f9d8); gates and test quality gate green on a5163fe; Windows CI green on adf2cb0 (run 49762274217: Build Windows, Gates Linux; both platform::everything tests passed). In Review under the standing approval from Aleonor1.
+- 2026-12-16 impl-QB-21: review round 1 (REVISE at f851a45). Merged the epic at 689fa29 (QB-22). Finding 3: `*` and `?` are now dropped from words and exclude names. Finding 4: two Windows tests now run against a fake Everything window, one that never answers and one whose database is not loaded. Finding 5: recorded in the hand-over as a known upstream issue. `ui/src/ipc.ts` is added to shared_files. Findings 1 (cache expiry, which would amend criterion 4 and the scope line) and 2 (hidden and system items) are a behaviour change beyond the spec and a change to an acceptance criterion. Both wait for Aleonor1's own decision.

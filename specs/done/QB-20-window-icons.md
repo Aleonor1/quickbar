@@ -1,7 +1,7 @@
 ---
 id: QB-20
 title: Window rows show the program's icon
-status: In Review
+status: Done
 effort: SMALL
 epic: EPIC-2
 depends_on: [QB-19]
@@ -54,3 +54,4 @@ On Windows, after installing the build of this head: the manual-test rows of thi
 ## Delivery log
 
 - 2026-12-16 impl-QB-20: implemented on `story/QB-20-window-icons`; Windows CI green on 8e8d707 (run 49760695513: Gates Linux, Build Windows; the notepad exe-path icon test passed). Pull request opened against `epic/EPIC-2-quickbar-v2`; In Review under the standing approval from Aleonor1.
+* 2026-12-16 coordinator: QA PASS, UI PASS, review PASS at 499bbf9 (Windows CI run 49760695513 green on 8e8d707); merged into epic/EPIC-2-quickbar-v2 as 283df7f (local PR #23). Two review Minors go to the epic polish story. Manual rows "QB-20 Window icons" stay open for the Windows hand-over.

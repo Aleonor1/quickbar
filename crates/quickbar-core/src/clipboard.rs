@@ -1,12 +1,13 @@
 //! Clipboard history: the last texts the user copied, in memory only, listed
-//! when the query starts with "clip". Nothing here is ever written to a file
-//! or a log line, and `Debug` never prints a text.
+//! when the query starts with "clip" and, the newest of them, on the empty
+//! bar. Nothing here is ever written to a file or a log line, and `Debug`
+//! never prints a text.
 
 use std::collections::hash_map::RandomState;
 use std::collections::VecDeque;
 use std::fmt;
 use std::hash::{BuildHasher, Hasher};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use crate::item::{Action, InternalCommand, Kind, ResultItem};
 use crate::matcher::{score, Match, Query, Target, Tier};
@@ -33,6 +34,9 @@ pub struct ClipboardItem {
     /// The folded prefix of the text that filters match against, built once
     /// when the text is pushed.
     target: Target,
+    /// The result id, worked out at the first listing: hashing every 100 KB
+    /// text again on each listing would take over a millisecond.
+    id: OnceLock<String>,
 }
 
 /// The remembered texts, newest first, at most `capacity` of them.
@@ -62,6 +66,7 @@ impl ClipboardHistory {
             text: text.to_string(),
             copied_at: now,
             target: Target::new(&prefix),
+            id: OnceLock::new(),
         });
         self.items.truncate(self.capacity);
         true
@@ -120,13 +125,15 @@ pub fn relative_time(then: u64, now: u64) -> String {
     }
 }
 
-/// Lists the clipboard history for "clip" queries.
+/// Lists the clipboard history for "clip" queries and on the empty bar.
 pub struct ClipboardProvider {
     history: Mutex<ClipboardHistory>,
     clock: Box<dyn Fn() -> u64 + Send + Sync>,
     /// Keys the result ids, so an id is no digest of a text that anyone
     /// could test guesses against.
     id_key: u64,
+    /// How many of the newest items the empty bar lists.
+    on_empty_bar: usize,
 }
 
 impl ClipboardProvider {
@@ -146,13 +153,30 @@ impl ClipboardProvider {
             history: Mutex::new(ClipboardHistory::new(capacity)),
             clock,
             id_key,
+            on_empty_bar: 0,
+        }
+    }
+
+    /// Lists the newest `n` items on the empty bar (`clipboardOnEmptyBar`);
+    /// without it the empty bar lists none.
+    pub fn on_empty_bar(self, n: usize) -> Self {
+        ClipboardProvider {
+            on_empty_bar: n,
+            ..self
         }
     }
 
     /// Remembers `text` as copied now; see `ClipboardHistory::push`.
     pub fn push(&self, text: &str) -> bool {
         let now = (self.clock)();
-        self.history.lock().unwrap().push(text, now)
+        let mut history = self.history.lock().unwrap();
+        let pushed = history.push(text, now);
+        // Hashed here, on the listener thread, so no show or keystroke pays
+        // for it.
+        if let Some(newest) = history.items().next().filter(|_| pushed) {
+            newest.id.get_or_init(|| text_id(self.id_key, text));
+        }
+        pushed
     }
 
     pub fn clear(&self) {
@@ -222,7 +246,7 @@ pub fn execute_log_line(id: &str, message: &str) -> String {
 
 fn candidate(item: &ClipboardItem, id_key: u64, now: u64, matched: Match) -> Candidate {
     let shown = ResultItem {
-        id: text_id(id_key, &item.text),
+        id: item.id.get_or_init(|| text_id(id_key, &item.text)).clone(),
         title: title_of(&item.text),
         subtitle: format!(
             "{} characters \u{b7} copied {}",
@@ -294,6 +318,19 @@ impl Provider for ClipboardProvider {
     fn lookup(&self, id: &str, _query: &str) -> Option<Candidate> {
         (id == "cmd:clear-clipboard").then(|| clear_command(BY_ID))
     }
+
+    /// The newest `on_empty_bar` items, as "clip" lists them.
+    fn empty(&self, out: &mut Vec<Candidate>) {
+        let now = (self.clock)();
+        let history = self.history.lock().unwrap();
+        for (age, item) in history.items().enumerate().take(self.on_empty_bar) {
+            let matched = Match {
+                tier: Tier::Exact,
+                score: NEWEST_SCORE - age as u32,
+            };
+            out.push(candidate(item, self.id_key, now, matched));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -301,6 +338,8 @@ mod tests {
     use super::*;
     use crate::engine::{Engine, Outcome};
     use crate::settings::Settings;
+    use crate::tests::temp_dir;
+    use std::fs;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Arc;
 
@@ -327,6 +366,23 @@ mod tests {
 
     fn titles(found: &[Candidate]) -> Vec<&str> {
         found.iter().map(|c| c.item.title.as_str()).collect()
+    }
+
+    /// A provider that lists the newest `n` items on the empty bar, whose
+    /// clock the test moves.
+    fn listing(capacity: usize, n: usize) -> (Arc<ClipboardProvider>, Arc<AtomicU64>) {
+        let clock = Arc::new(AtomicU64::new(NOW));
+        let read = Arc::clone(&clock);
+        let provider =
+            ClipboardProvider::new(capacity, Box::new(move || read.load(Ordering::SeqCst)))
+                .on_empty_bar(n);
+        (Arc::new(provider), clock)
+    }
+
+    fn empty_bar(provider: &ClipboardProvider) -> Vec<Candidate> {
+        let mut out = Vec::new();
+        provider.empty(&mut out);
+        out
     }
 
     // Criterion 1.
@@ -395,6 +451,11 @@ mod tests {
         let shown = format!("{history:?}");
         assert!(!shown.contains("hunter2"));
         assert!(shown.contains('1'));
+        // QB-18 criterion 5: listing it on the empty bar changes nothing.
+        let (on_bar, _) = listing(3, 3);
+        on_bar.push("hunter2 secret");
+        assert_eq!(empty_bar(&on_bar).len(), 1);
+        assert!(!format!("{on_bar:?}").contains("hunter2"));
     }
 
     // Criterion 3.
@@ -789,6 +850,73 @@ mod tests {
         );
         provider.clear();
         assert!(search(&provider, "clip").is_empty());
+    }
+
+    // QB-18 criterion 2.
+    #[test]
+    fn the_empty_bar_lists_the_newest_n_items_as_clip_lists_them() {
+        let (clips, clock) = listing(50, 10);
+        for at in 0..12 {
+            clock.store(NOW + at, Ordering::SeqCst);
+            clips.push(&format!("text {at}\nmore"));
+        }
+        clock.store(NOW + 600, Ordering::SeqCst);
+        let listed = empty_bar(&clips);
+        let newest: Vec<String> = (2..12).rev().map(|at| format!("text {at}")).collect();
+        assert_eq!(titles(&listed), newest);
+        assert_eq!(listed, search(&clips, "clip")[..10]);
+        assert_eq!(listed[0].item.subtitle, "12 characters · copied 9 min ago");
+
+        let (few, _) = listing(50, 10);
+        for text in ["one", "two", "three"] {
+            few.push(text);
+        }
+        assert_eq!(titles(&empty_bar(&few)), ["three", "two", "one"]);
+
+        let (none, _) = listing(50, 0);
+        none.push("one");
+        assert!(empty_bar(&none).is_empty());
+        // `new` alone lists none either.
+        let (plain, _) = provider(50);
+        plain.push("one");
+        assert!(empty_bar(&plain).is_empty());
+
+        clips.clear();
+        assert!(empty_bar(&clips).is_empty());
+    }
+
+    // QB-18 criterion 6: the listener thread hashes a text, not the show.
+    #[test]
+    fn a_pushed_text_gets_its_id_at_once() {
+        let (provider, _) = listing(50, 10);
+        provider.push("alpha");
+        let history = provider.history.lock().unwrap();
+        let newest = history.items().next().unwrap();
+        assert_eq!(newest.id.get(), Some(&text_id(provider.id_key, "alpha")));
+    }
+
+    // QB-18 criterion 3, through the engine the shell uses.
+    #[test]
+    fn executing_an_empty_bar_clip_copies_its_full_text_and_records_no_usage() {
+        let (provider, _) = listing(50, 10);
+        let long = format!("{}\nsecond line", "z".repeat(200));
+        provider.push(&long);
+        let mut engine = Engine::new(Settings::default());
+        engine.add_provider(Box::new(Arc::clone(&provider)));
+        let dir = temp_dir("clipboard-empty-bar-usage");
+        engine.save_usage(&dir.join("before.json")).unwrap();
+        let items = engine.search("");
+        assert_eq!(items.len(), 1);
+        assert_eq!(
+            engine.execute(&items[0].id, false, NOW),
+            Outcome::Run {
+                action: Action::CopyText { text: long },
+                hide: true
+            }
+        );
+        engine.save_usage(&dir.join("after.json")).unwrap();
+        let saved = |name: &str| fs::read_to_string(dir.join(name)).unwrap();
+        assert_eq!(saved("before.json"), saved("after.json"));
     }
 
     #[test]

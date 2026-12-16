@@ -5,10 +5,10 @@ An instant, Spotlight-style launcher for Windows. Press **Alt+Space**, type, pre
 - Apps from the Start menu and the Microsoft Store
 - Files in your Desktop, Documents, and Downloads folders, kept current as they change
 - Calculator, web search, system commands (lock, sleep, restart, empty the Recycle Bin)
-- Clipboard history, in memory only
+- Clipboard history, in memory only, with your last copies right under the bar
 - Fuzzy matching that ignores diacritics ("scoala" finds "Școala") and learns what you use most
 
-Tested in a release build with up to 200,000 indexed files (the default `fileMaxEntries`), 400 apps, and 50 clipboard items of 100 KB on a 4-core PC: a keystroke takes about 1 ms with 10,000 files (11 ms for `clip`) and 17 to 38 ms with 200,000, and the empty bar lists your recent items in under 0.1 ms at any size. Searches run off the window's thread, so a slow one never delays Alt+Space. Lower `fileMaxEntries` in `settings.json` (it applies after a restart) if typing feels slow.
+Tested in a release build with up to 200,000 indexed files (the default `fileMaxEntries`), 400 apps, and 50 clipboard items of 100 KB on a 4-core PC: a keystroke takes about 1 ms with 10,000 files (11 ms for `clip`) and 17 to 38 ms with 200,000, and the empty bar lists your 10 newest copies and your recent items in under 0.5 ms at any size. Searches run off the window's thread, so a slow one never delays Alt+Space. Lower `fileMaxEntries` in `settings.json` (it applies after a restart) if typing feels slow.
 
 ## Install
 
@@ -32,6 +32,8 @@ Maintainers: a release is made by pushing a tag `v<version>` (it must equal the 
 
 Type `settings` to open `settings.json`, `reload` to re-read it, and `quit` to exit quickbar.
 
+With nothing typed, the bar lists the last texts you copied (10 by default), newest first, in a "Clipboard" group right under the box, and your recent items below them in a "Recent" group. Click a copy, or select it and press Enter, to put it back on the clipboard; the bar hides, ready for Ctrl+V. Type `clip` to see the whole history. The history stays in memory only.
+
 App results show the app's own icon, read in the background and cached in `%LOCALAPPDATA%\dev.quickbar.app\icons\`; an app without a usable icon shows the generic app glyph.
 
 ## Tray and settings
@@ -52,8 +54,10 @@ Reloading re-applies only some keys. The rest are read when quickbar starts, so 
 | Keys | When a change applies |
 | --- | --- |
 | `hotkey`, `maxResults`, `hideOnBlur` | On reload (type `reload` in the bar) |
-| `webSearchName`, `webSearchUrl`, `fileRoots`, `fileExcludes`, `fileMaxEntries`, `clipboardHistorySize` | After a restart of quickbar |
+| `webSearchName`, `webSearchUrl`, `fileRoots`, `fileExcludes`, `fileMaxEntries`, `clipboardHistorySize`, `clipboardOnEmptyBar` | After a restart of quickbar |
 | `launchAtLogin` | After a restart when edited in the file; the tray menu checkbox applies it at once |
+
+`clipboardOnEmptyBar` (default `10`) is how many of your newest copies the empty bar lists. Set it to `0` to list none, for example before you share your screen, since the bar then shows what you copied every time it opens.
 
 The footer says "Settings reloaded" whenever there was no problem with the file or the hotkey, whichever keys you changed.
 

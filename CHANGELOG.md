@@ -4,6 +4,8 @@ All notable changes to quickbar. Versions follow semver.
 
 ## [Unreleased]
 
+- QB-18 The last copies under the bar: with nothing typed, the bar lists your 10 newest copied texts in a "Clipboard" group right under the box, above your recent items ("Recent"); a click or Enter puts the text back on the clipboard and hides the bar. `clipboardOnEmptyBar` in `settings.json` sets how many (0 hides them, for example while sharing your screen). The history stays in memory only.
+
 ## [0.2.0] - 2026-12-14
 
 - QB-17 Release hardening: the release workflow now hands its write token only to the step that publishes the release, and the checkout no longer stores it, so the install scripts and build scripts of dependencies cannot read it.

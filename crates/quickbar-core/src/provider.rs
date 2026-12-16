@@ -20,6 +20,9 @@ pub trait Provider: Send + Sync {
     fn lookup(&self, _id: &str, _query: &str) -> Option<Candidate> {
         None
     }
+    /// Appends the candidates this provider lists on the empty bar, before
+    /// the recent items; none by default.
+    fn empty(&self, _out: &mut Vec<Candidate>) {}
 }
 
 /// The match of a candidate found by its id: there is no query to score.
@@ -41,6 +44,10 @@ impl<P: Provider + ?Sized> Provider for Arc<P> {
 
     fn lookup(&self, id: &str, query: &str) -> Option<Candidate> {
         (**self).lookup(id, query)
+    }
+
+    fn empty(&self, out: &mut Vec<Candidate>) {
+        (**self).empty(out)
     }
 }
 
@@ -155,6 +162,48 @@ pub(crate) mod tests {
     #[test]
     fn a_provider_finds_no_id_unless_it_looks_ids_up() {
         assert_eq!(One.lookup("one:notepad", "note"), None);
+    }
+
+    /// Lists Notepad on the empty bar.
+    struct Listing;
+
+    impl Provider for Listing {
+        fn id(&self) -> &'static str {
+            "listing"
+        }
+
+        fn search(&self, _query: &Query, _out: &mut Vec<Candidate>) {}
+
+        fn empty(&self, out: &mut Vec<Candidate>) {
+            let action = Action::Open {
+                target: "notepad".into(),
+            };
+            out.push(Candidate::new(
+                item("listing:notepad", "Notepad"),
+                action,
+                BY_ID,
+            ));
+        }
+    }
+
+    #[test]
+    fn a_provider_lists_nothing_on_the_empty_bar_unless_it_says_what() {
+        let mut out = Vec::new();
+        One.empty(&mut out);
+        assert!(out.is_empty());
+        Listing.empty(&mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].item.id, "listing:notepad");
+    }
+
+    #[test]
+    fn a_shared_provider_lists_on_the_empty_bar_like_the_provider_it_shares() {
+        let shared: Box<dyn Provider> = Box::new(Arc::new(Listing));
+        let (mut found, mut expected) = (Vec::new(), Vec::new());
+        shared.empty(&mut found);
+        Listing.empty(&mut expected);
+        assert_eq!(found, expected);
+        assert_eq!(found.len(), 1);
     }
 
     #[test]

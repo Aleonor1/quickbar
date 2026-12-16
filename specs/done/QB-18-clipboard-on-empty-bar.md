@@ -1,7 +1,7 @@
 ---
 id: QB-18
 title: The last copies under the bar
-status: In Review
+status: Done
 effort: MEDIUM
 epic: EPIC-2
 depends_on: []
@@ -63,3 +63,4 @@ On Windows, after installing the build of this head: the manual-test rows of thi
 ## Delivery log
 
 * 2026-12-16 impl-QB-18: pull request #20 opened against epic/EPIC-2-quickbar-v2 (code head cffb91f; gates, test quality gate and the release probe in `.run-notes/QB-18/gates-cffb91f.md`). Status moved to In Review (To Do through In Progress in one step; standing approval from Aleonor1 covers the routine write).
+* 2026-12-16 coordinator: QA PASS, UI PASS, review PASS at 9e88a95; merged into epic/EPIC-2-quickbar-v2 as 3bfe3f3 (local PR #20). Minors (scroll keeps the Clipboard header hidden, README timing claim, id comment, empty-hint e2e, footer at 150% webview zoom) go to the epic polish story.

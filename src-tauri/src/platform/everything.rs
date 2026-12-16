@@ -97,7 +97,7 @@ fn ask(search: &str) -> Result<Vec<FileEntry>, String> {
                 (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime)
             });
         let attributes = item.get_u32(RequestFlags::Attributes).unwrap_or(0);
-        Some(hit(path, name, modified, attributes))
+        hit(path, name, modified, attributes)
     });
     Ok(hits.collect())
 }

@@ -24,12 +24,16 @@ pub const TIMEOUT: Duration = Duration::from_secs(1);
 pub const CACHE_BATCHES: usize = 16;
 /// After a failure, no query is handed out for this many seconds.
 pub const BACKOFF_SECS: u64 = 10;
+/// A batch this many seconds old is asked about again when searched.
+pub const REFRESH_SECS: u64 = 10;
 /// How many published paths `lookup` can find again.
 pub const MAX_REMEMBERED: usize = 5_000;
 
 /// How often a request waiting out a back-off looks at the clock again.
 const BACKOFF_POLL: Duration = Duration::from_millis(200);
-/// The Windows attribute of a folder.
+/// The Windows attributes of a hidden item, a system item, and a folder.
+const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
 const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 /// 1970-01-01 as a FILETIME, and FILETIME ticks per second.
 const FILETIME_UNIX_EPOCH: u64 = 116_444_736_000_000_000;
@@ -74,19 +78,24 @@ pub fn query_text(text: &str, excludes: &[String], windows_dir: Option<&str>) ->
 
 /// One Everything result as a file entry: its full `path`, its `name`, its
 /// date modified as a Windows FILETIME (100 ns ticks since 1601; unknown or
-/// before 1970 counts as 0), and its Windows `attributes`.
-pub fn hit(path: String, name: String, filetime: u64, attributes: u32) -> FileEntry {
+/// before 1970 counts as 0), and its Windows `attributes`. `None` for a
+/// hidden or system item or a dot name, which the own index does not list
+/// either.
+pub fn hit(path: String, name: String, filetime: u64, attributes: u32) -> Option<FileEntry> {
+    if attributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM) != 0 || name.starts_with('.') {
+        return None;
+    }
     let modified = match filetime {
         // Everything reports an unknown date with every bit set.
         u64::MAX => 0,
         ticks => ticks.saturating_sub(FILETIME_UNIX_EPOCH) / FILETIME_TICKS_PER_SEC,
     };
-    FileEntry {
+    Some(FileEntry {
         path: PathBuf::from(path),
         name,
         is_dir: attributes & FILE_ATTRIBUTE_DIRECTORY != 0,
         modified,
-    }
+    })
 }
 
 /// What serving one request led to, for the shell.
@@ -116,10 +125,19 @@ struct Hit {
     target: Target,
 }
 
+/// Everything's answer to one query.
+struct Batch {
+    /// The folded query.
+    key: String,
+    /// When it was published (unix seconds).
+    published: u64,
+    hits: Arc<[Hit]>,
+}
+
 #[derive(Default)]
 struct State {
-    /// Answered queries by folded key, oldest first.
-    batches: VecDeque<(String, Arc<[Hit]>)>,
+    /// Answered queries, oldest first.
+    batches: VecDeque<Batch>,
     /// The latest query still to ask about: its key and the text as typed.
     wanted: Option<(String, String)>,
     /// The key the shell is asking Everything about now.
@@ -223,32 +241,41 @@ impl EverythingProvider {
                 entry,
             })
             .collect();
+        let published = (self.clock)();
         let mut guard = self.state.lock().unwrap();
         let state = &mut *guard;
         state.in_flight.take_if(|asked| asked == key);
         for hit in batch.iter() {
             state.seen.remember(&hit.entry);
         }
-        let index = state.batches.iter().position(|(k, _)| k == key);
+        let index = state.batches.iter().position(|b| b.key == key);
         let old = index.and_then(|i| state.batches.remove(i));
-        let old = old.as_ref().map_or(&[][..], |(_, hits)| &hits[..]);
+        let old = old.as_ref().map_or(&[][..], |b| &b.hits[..]);
         let changed = !old
             .iter()
             .map(|h| &h.entry)
             .eq(batch.iter().map(|h| &h.entry));
-        state.batches.push_back((key.to_string(), batch));
+        state.batches.push_back(Batch {
+            key: key.to_string(),
+            published,
+            hits: batch,
+        });
         if state.batches.len() > CACHE_BATCHES {
             state.batches.pop_front();
         }
         changed
     }
 
-    /// The request for `key` failed: no request is handed out for
-    /// `BACKOFF_SECS`.
-    pub fn failed(&self, key: &str) {
+    /// The request for `key` failed: every answer kept is dropped, since
+    /// Everything may be gone, and no request is handed out for
+    /// `BACKOFF_SECS`. `true` when that removed a listed row.
+    pub fn failed(&self, key: &str) -> bool {
         let mut state = self.state.lock().unwrap();
         state.in_flight.take_if(|asked| asked == key);
         state.resume_at = (self.clock)() + BACKOFF_SECS;
+        let listed = state.batches.iter().any(|b| !b.hits.is_empty());
+        state.batches.clear();
+        listed
     }
 
     /// Serves the next request: waits for it, asks Everything through `ask`
@@ -275,10 +302,7 @@ impl EverythingProvider {
         });
         let changed = match answer {
             Ok(hits) => self.publish(&key, hits),
-            Err(_) => {
-                self.failed(&key);
-                false
-            }
+            Err(_) => self.failed(&key),
         };
         Served { changed, log }
     }
@@ -312,17 +336,20 @@ impl Provider for EverythingProvider {
     }
 
     /// Answers from the cache only, as the file provider would for the same
-    /// files; a query neither answered nor asked about yet becomes the one
-    /// the shell's thread asks next.
+    /// files; a query not asked about now, and not answered in the last
+    /// `REFRESH_SECS`, becomes the one the shell's thread asks next. An older
+    /// answer is listed until the new one replaces it.
     fn search(&self, query: &Query, out: &mut Vec<Candidate>) {
         let key = query.folded();
+        let now = (self.clock)();
         let (batch, wanted) = {
             let mut state = self.state.lock().unwrap();
-            let batch = state.batches.iter().find(|(k, _)| k == key);
-            let batch = batch.map(|(_, hits)| Arc::clone(hits));
+            let batch = state.batches.iter().find(|b| b.key == key);
+            let fresh = batch.is_some_and(|b| now.saturating_sub(b.published) < REFRESH_SECS);
+            let batch = batch.map(|b| Arc::clone(&b.hits));
             let asking = state.in_flight.as_deref() == Some(key);
             let sendable = query_text(query.text(), &[], None).is_some();
-            let wanted = batch.is_none() && !asking && sendable;
+            let wanted = !fresh && !asking && sendable;
             // Only the latest query is wanted: an older one is dropped.
             state.wanted = wanted.then(|| (key.to_string(), query.text().to_string()));
             (batch, wanted)
@@ -333,7 +360,6 @@ impl Provider for EverythingProvider {
         let Some(batch) = batch else {
             return;
         };
-        let now = (self.clock)();
         out.extend(batch.iter().map(|hit| {
             let matched = score(query, &hit.target).unwrap_or(UNSCORED);
             Candidate {
@@ -509,7 +535,7 @@ mod tests {
             0x20,
         );
         assert_eq!(
-            found,
+            found.unwrap(),
             FileEntry {
                 path: PathBuf::from(r"D:\Proiecte\buget-2026.xlsx"),
                 name: "buget-2026.xlsx".into(),
@@ -525,11 +551,30 @@ mod tests {
                 filetime,
                 0x10 | 0x1
             )
+            .unwrap()
             .is_dir
         );
         // An unknown date (all bits set) and one before 1970 count as 0.
-        assert_eq!(hit("a".into(), "a".into(), u64::MAX, 0).modified, 0);
-        assert_eq!(hit("a".into(), "a".into(), 1, 0).modified, 0);
+        let modified = |filetime| hit("a".into(), "a".into(), filetime, 0).unwrap().modified;
+        assert_eq!(modified(u64::MAX), 0);
+        assert_eq!(modified(1), 0);
+    }
+
+    // As in the own index, no hidden, system or dot-named item is listed.
+    #[test]
+    fn hidden_and_system_items_and_dot_names_are_left_out() {
+        let listed = |name: &str, attributes| {
+            hit(format!(r"C:\Users\Ana\{name}"), name.into(), 0, attributes).is_some()
+        };
+        assert!(!listed("desktop.ini", 0x2 | 0x4 | 0x20));
+        assert!(!listed("ascuns.txt", 0x2));
+        assert!(!listed("sistem.dat", 0x4));
+        assert!(!listed(".ssh", 0x10));
+        assert!(!listed(".gitignore", 0x20));
+        // Archive, read-only, a folder, or no attributes at all are listed.
+        assert!(listed("buget.xlsx", 0x20 | 0x1));
+        assert!(listed("Proiecte", 0x10));
+        assert!(listed("buget.xlsx", 0));
     }
 
     // Criterion 2.
@@ -766,15 +811,57 @@ mod tests {
         assert_eq!(pending(&everything), request("buget", "buget"));
     }
 
-    // Criterion 4.
+    // Criterion 4: with Everything gone, its rows go too, and the shell is
+    // told so that the open bar lists only the own index.
     #[test]
-    fn the_cache_answers_during_the_back_off() {
+    fn a_failure_drops_every_batch_and_says_the_list_changed() {
         let (everything, _) = provider();
         everything.publish("raport", vec![file("/d/raport.docx")]);
         search(&everything, "buget");
-        let (key, _) = everything.next_request();
-        everything.failed(&key);
-        assert_eq!(ids(&search(&everything, "raport")), ["file:/d/raport.docx"]);
+        let (served, _) = serve(&everything, Err("query timed out".into()));
+        assert!(served.changed);
+        assert!(search(&everything, "raport").is_empty());
+        assert!(everything.state.lock().unwrap().batches.is_empty());
+        // Only empty answers cached: what the bar lists did not change.
+        let (everything, _) = provider();
+        everything.publish("nimic", Vec::new());
+        assert!(!everything.failed("buget"));
+        assert!(everything.state.lock().unwrap().batches.is_empty());
+    }
+
+    // Criterion 4.
+    #[test]
+    fn a_fresh_batch_is_not_asked_again() {
+        let (everything, clock) = provider();
+        everything.publish("buget", vec![file("/d/buget.xlsx")]);
+        clock.store(NOW + REFRESH_SECS - 1, Ordering::SeqCst);
+        assert_eq!(ids(&search(&everything, "buget")), ["file:/d/buget.xlsx"]);
+        assert_eq!(pending(&everything), None);
+    }
+
+    // Criterion 4: a file saved or deleted after the first search shows on
+    // a later one.
+    #[test]
+    fn a_batch_ten_seconds_old_is_listed_asked_again_and_replaced() {
+        let (everything, clock) = provider();
+        let old = ["file:/d/buget-sters.xlsx", "file:/d/buget.xlsx"];
+        everything.publish(
+            "buget",
+            vec![file("/d/buget-sters.xlsx"), file("/d/buget.xlsx")],
+        );
+        clock.store(NOW + REFRESH_SECS, Ordering::SeqCst);
+        assert_eq!(ids(&search(&everything, "buget")), old);
+        assert_eq!(pending(&everything), request("buget", "buget"));
+        // While asked about, the old rows stay and nothing more is wanted.
+        assert_eq!(ids(&search(&everything, "buget")), old);
+        assert_eq!(pending(&everything), None);
+        let new = vec![file("/d/buget.xlsx"), file("/d/buget-nou.xlsx")];
+        assert!(everything.publish("buget", new));
+        assert_eq!(
+            ids(&search(&everything, "buget")),
+            ["file:/d/buget.xlsx", "file:/d/buget-nou.xlsx"]
+        );
+        assert_eq!(pending(&everything), None);
     }
 
     // Criterion 4.

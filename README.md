@@ -38,6 +38,8 @@ App results show the app's own icon, read in the background and cached in `%LOCA
 
 Open windows are results too: type part of a window's title or of its program's name (`excel`, `chrome`) and Enter brings that window to the front, restoring it when minimized. A window is listed above the app of the same name ("Book1 - Excel", subtitle "Window · EXCEL.EXE", above the Excel app), unless you usually pick the app for what you typed. Only the windows of the current virtual desktop are listed.
 
+Files anywhere on the PC: quickbar indexes Desktop, Documents, and Downloads itself (or the `fileRoots` folders). While [Everything](https://www.voidtools.com/) (free, by voidtools) is running, quickbar also asks it for files and folders whose names match what you typed, on every drive. Files from your own folders are listed at once; Everything's arrive a moment later and join the list, each file listed once. Enter opens one and Shift+Enter shows it in File Explorer. To set it up, install Everything from voidtools, choose "Everything Service" in the installer (so it indexes your drives without running as administrator), and keep it running. Queries need at least 2 characters, and the `fileExcludes` folders and the Windows folder are left out. quickbar talks to Everything only on this PC, through Everything's local IPC. Without Everything, or when it does not answer within a second, quickbar lists files from its own folders only, with no error. Set `useEverything` to `false` in `settings.json` to stop asking Everything.
+
 ## Tray and settings
 
 quickbar runs from the tray and only one copy runs at a time: starting it again shows the bar. Left-click the tray icon to open the bar; right-click for the menu.
@@ -57,6 +59,7 @@ Reloading re-applies only some keys. The rest are read when quickbar starts, so 
 | --- | --- |
 | `hotkey`, `maxResults`, `hideOnBlur` | On reload (type `reload` in the bar) |
 | `webSearchName`, `webSearchUrl`, `fileRoots`, `fileExcludes`, `fileMaxEntries`, `clipboardHistorySize`, `clipboardOnEmptyBar` | After a restart of quickbar |
+| `useEverything` | After a restart of quickbar |
 | `launchAtLogin` | After a restart when edited in the file; the tray menu checkbox applies it at once |
 
 `clipboardOnEmptyBar` (default `10`) is how many of your newest copies the empty bar lists. Set it to `0` to list none, for example before you share your screen, since the bar then shows what you copied every time it opens.

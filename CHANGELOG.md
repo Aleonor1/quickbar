@@ -6,6 +6,7 @@ All notable changes to quickbar. Versions follow semver.
 
 - QB-18 The last copies under the bar: with nothing typed, the bar lists your 10 newest copied texts in a "Clipboard" group right under the box, above your recent items ("Recent"); a click or Enter puts the text back on the clipboard and hides the bar. `clipboardOnEmptyBar` in `settings.json` sets how many (0 hides them, for example while sharing your screen). The history stays in memory only.
 - QB-19 Window switching: open windows are results. Type part of a window's title or of its program's name (`excel`, `chrome`) and Enter brings that window to the front, restoring it when minimized; a window is listed above the app of the same name unless you usually pick the app for that query. The window list is read in the background each time the bar opens, only for the current virtual desktop, and a window that closed meanwhile says "That window is closed. Search again."
+- QB-21 Whole-disk file search: while Everything (voidtools) is running, files and folders anywhere on the PC whose names match what you type join the results a moment after the files from Desktop, Documents, and Downloads, each listed once; Enter opens, Shift+Enter shows it in File Explorer. quickbar asks Everything through its local IPC only, skips the `fileExcludes` folders and the Windows folder, and falls back silently to its own index when Everything is not installed, not running, or does not answer within a second. `useEverything: false` in `settings.json` turns it off.
 
 ## [0.2.0] - 2026-12-14
 

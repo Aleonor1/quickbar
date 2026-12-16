@@ -187,3 +187,21 @@ Open Excel (or any program with a document window), Chrome, and Notepad before r
 | 10 | With the bar open, type `quickbar`. | No row for quickbar's own window is listed (the quickbar commands still are). |
 | 11 | Type `excel`, press Down to select the Excel app row and press Enter. Show the bar and type `excel` again. | The Excel app is now the first row and the window below it: what you pick for a query outranks the window. |
 | 12 | Close every window, show the bar with an empty query. | No window is in the recent list, ever. Showing the bar and typing feel as instant as before this version. |
+
+## QB-21 Everything
+
+Install Everything 1.4 from voidtools (free) with the "Everything Service" option and keep it running. Before row 1, create `D:\Proiecte\buget-2026.xlsx` (no D: drive: use `C:\Proiecte`, any folder outside Desktop, Documents, and Downloads) and `Documents\raport-qb21.docx`, and keep `useEverything` at its default (`true`).
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Press Alt+Space and type `buget-2026`. | Within about a second `buget-2026.xlsx` is listed with the subtitle `D:\Proiecte`, among the other results by how well it matches. |
+| 2 | Press Enter. | The bar hides and the file opens in its app. |
+| 3 | Show the bar, type `buget-2026`, press Shift+Enter. | File Explorer opens `D:\Proiecte` with the file selected. |
+| 4 | Type `raport-qb21`. | `raport-qb21.docx` is listed once, with the subtitle `~\Documents`, not twice. |
+| 5 | Type `notepad.exe`, then the name of a file inside a `node_modules` folder on another drive, if you have one. | No file row from `C:\Windows` or from a `node_modules` folder (the Notepad app may still be listed). |
+| 6 | Quit Everything (tray icon, Exit). Show the bar and type `buget-2026`, then `raport-qb21`. | `buget-2026.xlsx` is not listed and no error is shown; `raport-qb21.docx` is still listed. The log has one line "Everything not available: " and a reason. |
+| 7 | Start Everything again, wait 10 seconds, show the bar and type `buget 2026`. | Within about a second the file is listed again, without restarting quickbar. The log has "Everything available". |
+| 8 | Set `"useEverything": false`, quit and start quickbar, type `buget-2026`. | The file is not listed, and the log has no Everything line since the start. Set it back to `true` and restart quickbar. |
+| 9 | Open Everything's window and its search history (the arrow at the right of its search box, or Tools, Options, History). | quickbar's queries are not in the history. If they are, note it so the README can say so. |
+| 10 | Start Everything as administrator without its service (Tools, Options, uncheck "Everything Service", then run it elevated), and type `buget-2026` in quickbar. | Only own-index files are listed, with no error; the log has "Everything not available: " once. Turn the service back on afterwards. |
+| 11 | Read the log after rows 1 to 10. | The Everything lines are only "Everything available" and "Everything not available: <reason>": no query text and no path. Typing and showing the bar feel as instant as before. |

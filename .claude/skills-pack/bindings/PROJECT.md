@@ -191,7 +191,7 @@ Any line after the first names a conflicting file. Also compare Colliding ids.
 
 ## Obligations
 
-Default: secrets not logged, failure behaviour stated, config from the settings file (no env vars), nothing sent off the machine except a web search the user asked for, clipboard contents never written to disk or logs.
+Default: secrets not logged, failure behaviour stated, config from the settings file (no env vars), nothing sent off the machine except a web search the user asked for and the update check against GitHub Releases (EPIC-2 Decision 18 and 24; `autoUpdate: false` stops it), clipboard contents never written to disk or logs.
 
 ## Documentation
 

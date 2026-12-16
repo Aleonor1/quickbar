@@ -87,6 +87,9 @@ export const DEMO_ENTRIES: DemoEntry[] = [
   entry("win:5e6f", "window", "Untitled - Paint", "Window · mspaint.exe", { error: "That window is closed. Search again." }),
   entry("app:excel", "app", "Excel", "Application"),
   entry("file:raport", "file", "Raport Școală.docx", "~/Documents", { alt: "Reveal in File Explorer" }),
+  // QB-21: a file of the own index and one Everything found elsewhere on the PC.
+  entry("file:buget-2025", "file", "Buget 2025.xlsx", "~/Documents", { alt: "Reveal in File Explorer" }),
+  entry("file:buget-2026", "file", "buget-2026.xlsx", "D:\\Proiecte", { alt: "Reveal in File Explorer" }),
   entry("folder:downloads", "folder", "Downloads", "~"),
   entry("calc", "calculator", "= 87", "Calculator · Enter to copy"),
   entry("web:github", "web", "Open github.com", "https://github.com"),

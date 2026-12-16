@@ -4,6 +4,8 @@ All notable changes to quickbar. Versions follow semver.
 
 ## [Unreleased]
 
+- QB-19 Window switching: open windows are results. Type part of a window's title or of its program's name (`excel`, `chrome`) and Enter brings that window to the front, restoring it when minimized; a window is listed above the app of the same name unless you usually pick the app for that query. The window list is read in the background each time the bar opens, only for the current virtual desktop, and a window that closed meanwhile says "That window is closed. Search again."
+
 ## [0.2.0] - 2026-12-14
 
 - QB-17 Release hardening: the release workflow now hands its write token only to the step that publishes the release, and the checkout no longer stores it, so the install scripts and build scripts of dependencies cannot read it.

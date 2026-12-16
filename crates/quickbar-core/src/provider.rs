@@ -65,11 +65,14 @@ pub struct Candidate {
     pub confirm: Option<String>,
     /// `false` keeps the candidate out of frecency.
     pub remember: bool,
+    /// Ranked first within its match tier, after learned picks (an open
+    /// window above the app that would start a new copy).
+    pub boost: bool,
 }
 
 impl Candidate {
     /// A plain candidate: no alternate action, no own order, not pinned, not
-    /// a fallback, no confirmation, remembered.
+    /// a fallback, no confirmation, remembered, not boosted.
     pub fn new(item: ResultItem, action: Action, matched: Match) -> Self {
         Candidate {
             item,
@@ -81,6 +84,7 @@ impl Candidate {
             pinned: false,
             confirm: None,
             remember: true,
+            boost: false,
         }
     }
 }
@@ -139,6 +143,7 @@ pub(crate) mod tests {
         assert!(!candidate.pinned);
         assert_eq!(candidate.confirm, None);
         assert!(candidate.remember);
+        assert!(!candidate.boost);
     }
 
     #[test]

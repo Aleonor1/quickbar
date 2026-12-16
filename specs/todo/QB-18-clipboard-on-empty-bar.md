@@ -1,7 +1,7 @@
 ---
 id: QB-18
 title: The last copies under the bar
-status: To Do
+status: In Review
 effort: MEDIUM
 epic: EPIC-2
 depends_on: []
@@ -61,3 +61,5 @@ Group headers use the footer's small muted text style, left aligned with the row
 On Windows, after installing the build of this head: the manual-test rows of this story.
 
 ## Delivery log
+
+* 2026-12-16 impl-QB-18: pull request #20 opened against epic/EPIC-2-quickbar-v2 (code head cffb91f; gates, test quality gate and the release probe in `.run-notes/QB-18/gates-cffb91f.md`). Status moved to In Review (To Do through In Progress in one step; standing approval from Aleonor1 covers the routine write).

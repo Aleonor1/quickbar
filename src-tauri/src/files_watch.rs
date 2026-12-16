@@ -21,7 +21,7 @@ use crate::platform;
 /// Changes are applied at most this often.
 const BATCH_WINDOW: Duration = Duration::from_millis(500);
 
-/// The current unix time, for the provider's recency bonus.
+/// The shell's one clock, unix seconds: file recency, clipboard history and the updater schedule.
 pub fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

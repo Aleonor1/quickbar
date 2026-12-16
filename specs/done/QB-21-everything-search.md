@@ -1,7 +1,7 @@
 ---
 id: QB-21
 title: Whole-disk file search through Everything
-status: In Review
+status: Done
 effort: HIGH
 epic: EPIC-2
 depends_on: []
@@ -71,3 +71,4 @@ Known limit: a file inside a hidden folder whose name does not start with a dot 
   - Hidden items: "Ascunde ascunse și de sistem (Recommended)" ("Nu apar fișierele ascunse, cele de sistem și cele care încep cu punct. Lista rămâne curată.").
   - Built: the `search` and `failed` scope lines and criterion 4 are amended as approved, and the core drops hidden (0x2), system (0x4) and dot-named hits (`hit` gives `None`, so they never reach `publish`). README and manual rows 12 and 13 cover both.
 - 2026-12-16 impl-QB-21: review round 3 (PASS at dd53807, thread 6 Minor). A plain file inside a dot-named folder (`~\.ssh\id_rsa`) was still listed. `hit` now also drops a hit when a folder on its path starts with a dot, as the own index never walks into one. The coordinator judged this inside Aleonor1's approved answer: her question named "folderul .ssh", and she chose "Nu apar fișierele ascunse, cele de sistem și cele care încep cu punct.". The check is in `hit`, not a `!"\."` term in `query_text`, because criterion 1 lists the exact exclude terms. Files under hidden folders that are not dot-named (AppData) stay a known limit (hand-over). The hand-over also says that a transient timeout clears Everything's rows for the back-off.
+* 2026-12-16 coordinator: QA PASS and review PASS at c1d757c after three rounds (round 1: cache refresh and hidden items, decided by Aleonor1: "Reîmprospătare la 10 s (Recommended)", "Ascunde ascunse și de sistem (Recommended)"; round 3: files inside dot-named folders); Windows CI run 49772939016 green on c1d757c; merged into epic/EPIC-2-quickbar-v2 as 8144441 (local PR #24). Manual rows "QB-21 Everything" 1 to 13 stay open for the Windows hand-over with Everything installed.

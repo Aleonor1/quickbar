@@ -15,8 +15,10 @@ use tauri::{AppHandle, Emitter, Manager};
 struct Snapshots(Sender<()>);
 
 /// Starts the snapshot thread for `provider`: on each signal it takes a
-/// snapshot, publishes it, and tells the UI to run its query again.
-pub fn start(provider: Arc<WindowsProvider>, app: &AppHandle) {
+/// snapshot, publishes it, and tells the UI to run its query again. A publish
+/// that brought a program not seen before also wakes the icon thread
+/// (`icons`); reading the icon is that thread's work, never this one's.
+pub fn start(provider: Arc<WindowsProvider>, icons: Sender<()>, app: &AppHandle) {
     let (signal, requests) = mpsc::channel();
     app.manage(Snapshots(signal));
     let app = app.clone();
@@ -25,7 +27,10 @@ pub fn start(provider: Arc<WindowsProvider>, app: &AppHandle) {
         while requests.recv().is_ok() {
             // Shows that queued during a snapshot are one: the next one is fresh.
             while requests.try_recv().is_ok() {}
-            provider.publish(snapshot(own_pid));
+            if provider.publish(snapshot(own_pid)) {
+                // Fails only when the icon thread has ended; windows keep their glyph.
+                let _ = icons.send(());
+            }
             if let Err(e) = app.emit("quickbar://index-updated", ()) {
                 log::warn!("index-updated: {e}");
             }

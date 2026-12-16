@@ -33,7 +33,8 @@ test("pull finds the Chrome window, and Enter on it switches and hides the bar",
   const options = page.getByRole("option");
   await expect(options.first().locator(".title")).toHaveText("Pull requests · GitHub");
   await expect(options.first().locator(".subtitle")).toHaveText("Window · chrome.exe");
-  await expect(options.first().locator(".glyph")).toHaveText("T");
+  // QB-20: the Chrome window shows the icon of its program.
+  await expect(options.first().locator("img.icon")).toBeVisible();
   await search.press("ArrowDown");
   await search.press("ArrowUp");
   await search.press("Enter");

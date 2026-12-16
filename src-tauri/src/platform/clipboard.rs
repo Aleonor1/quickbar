@@ -17,10 +17,10 @@ const POLL_INTERVAL: Duration = Duration::from_millis(500);
 /// Creates the clipboard provider, adds it to the engine, keeps a handle for
 /// "Clear clipboard history", and starts the listener.
 pub fn register(engine: &mut Engine, settings: &Settings, app: &AppHandle) {
-    let provider = Arc::new(ClipboardProvider::new(
-        settings.clipboard_history_size,
-        Box::new(unix_now),
-    ));
+    let provider = Arc::new(
+        ClipboardProvider::new(settings.clipboard_history_size, Box::new(unix_now))
+            .on_empty_bar(settings.clipboard_on_empty_bar),
+    );
     app.manage(Arc::clone(&provider));
     engine.add_provider(Box::new(Arc::clone(&provider)));
     spawn_listener(provider, app.clone());

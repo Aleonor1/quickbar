@@ -188,6 +188,19 @@ Open Excel (or any program with a document window), Chrome, and Notepad before r
 | 11 | Type `excel`, press Down to select the Excel app row and press Enter. Show the bar and type `excel` again. | The Excel app is now the first row and the window below it: what you pick for a query outranks the window. |
 | 12 | Close every window, show the bar with an empty query. | No window is in the recent list, ever. Showing the bar and typing feel as instant as before this version. |
 
+## QB-20 Window icons
+
+Open Chrome, Excel, a File Explorer window and Calculator before row 1.
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | Press Alt+Space and type `chrome`. | The Chrome window row shows Chrome's icon, the same as the Google Chrome app row below it. Type `excel`, then `documents`: the Excel and Explorer windows show their programs' icons. |
+| 2 | Type `calculator`. | The Calculator window row shows an icon or the T glyph, never a broken image. |
+| 3 | Open Notepad after quickbar started, show the bar and type `notepad`. | The Notepad window row shows the T glyph at first and Notepad's icon after a moment (at most a few seconds), without typing again. |
+| 4 | Quit quickbar from the tray, start it again, open the bar and type `chrome` at once. | The icon is there at once, with no glyph first. `%LOCALAPPDATA%\dev.quickbar.app\icons\` has a `.png` for each program that has a window. |
+| 5 | Start PowerShell as administrator, switch away, show the bar and type `administrator`. | The window row shows its icon or the T glyph, and quickbar does not crash. |
+| 6 | Show the bar with an empty query, and type fast. | Showing and typing feel as instant as before this version. |
+
 ## QB-21 Everything
 
 Install Everything 1.4 from voidtools (free) with the "Everything Service" option and keep it running. Before row 1, create `D:\Proiecte\buget-2026.xlsx` (no D: drive: use `C:\Proiecte`, any folder outside Desktop, Documents, and Downloads) and `Documents\raport-qb21.docx`, and keep `useEverything` at its default (`true`).

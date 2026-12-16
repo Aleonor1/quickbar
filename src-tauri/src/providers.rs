@@ -37,13 +37,16 @@ pub fn register(engine: &mut Engine, settings: &Settings, app: &AppHandle) {
     let icons = Arc::new(IconStore::new(icon_dir.map(|dir| dir.join("icons"))));
     let apps = Arc::new(AppsProvider::with_icons(icons.clone()));
     engine.add_provider(Box::new(apps.clone()));
-    let icon_work = platform::icons::start(apps.clone(), icons, app.clone());
-    platform::apps::start(apps, icon_work, app.clone());
-
     // QB-19: open windows, snapshotted on a thread of their own at every show.
-    let windows = Arc::new(WindowsProvider::new(std::process::id()));
+    // QB-20: their rows carry the icon of their program, read by the icon thread above.
+    let windows = Arc::new(WindowsProvider::with_icons(
+        std::process::id(),
+        icons.clone(),
+    ));
     engine.add_provider(Box::new(windows.clone()));
-    platform::windows::start(windows, app);
+    let icon_work = platform::icons::start(apps.clone(), windows.clone(), icons, app.clone());
+    platform::apps::start(apps, icon_work.clone(), app.clone());
+    platform::windows::start(windows, icon_work, app);
 
     // Files: the shell keeps a handle for the background indexer.
     let files = Arc::new(FileProvider::new(

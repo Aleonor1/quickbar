@@ -280,6 +280,17 @@ impl IconWork {
     }
 }
 
+/// The apps' and the windows' icon sources as the one list the icon pass
+/// reads: each source once, the apps first, the order of each list kept, empty
+/// paths skipped (QB-23).
+pub fn union_sources(apps: Vec<String>, windows: Vec<String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    apps.into_iter()
+        .chain(windows)
+        .filter(|source| !source.is_empty() && seen.insert(source.clone()))
+        .collect()
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -826,5 +837,29 @@ pub(crate) mod tests {
             store.get("shell:AppsFolder\\calc!App"),
             Some(data_url(&sample_png(5)))
         );
+    }
+
+    fn strings(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn the_union_of_the_sources_has_each_once_in_order_without_empty_paths() {
+        let apps = strings(&["C:\\a.exe", "", "C:\\b.lnk", "C:\\a.exe"]);
+        let windows = strings(&["C:\\b.lnk", "C:\\w.exe", "", "C:\\w.exe"]);
+        assert_eq!(
+            union_sources(apps, windows),
+            strings(&["C:\\a.exe", "C:\\b.lnk", "C:\\w.exe"])
+        );
+        // A list that is empty adds nothing; a windows-only source is kept.
+        assert_eq!(
+            union_sources(vec![], strings(&["C:\\w.exe"])),
+            strings(&["C:\\w.exe"])
+        );
+        assert_eq!(
+            union_sources(strings(&["C:\\a.exe"]), vec![]),
+            strings(&["C:\\a.exe"])
+        );
+        assert!(union_sources(vec![], vec![]).is_empty());
     }
 }

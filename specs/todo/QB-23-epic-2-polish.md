@@ -1,7 +1,7 @@
 ---
 id: QB-23
 title: Polish the minor findings of EPIC-2
-status: To Do
+status: In Review
 type: bug
 severity: P3
 effort: SMALL
@@ -58,3 +58,4 @@ None beyond the existing manual rows; item 9 shows only on a machine where `%LOC
 ## Delivery log
 
 * 2026-12-16 coordinator: story written from `.run-notes/EPIC-2/polish-followups.md` (QB-18, QB-19, QB-20, QB-22 Minor findings), under the human's EPIC-2 approval "Aprob și construiește"; each item fixes a Minor finding and adds no behaviour beyond it.
+* 2026-12-16 impl-QB-23: implemented; pull request #25 opened against epic/EPIC-2-quickbar-v2 (status In Review), gates in .claude/skills-pack/.run-notes/QB-23/gates-a1d976e*.md.

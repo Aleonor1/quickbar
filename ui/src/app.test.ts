@@ -619,6 +619,45 @@ describe("empty bar groups (QB-18)", () => {
     expect(full.backend.resize).toHaveBeenLastCalledWith(height(8, 0));
   });
 
+  it("scrolls a group's header into view with the first option of that group (QB-23)", async () => {
+    const ui = await mount({ "": [...clips, ...recent] });
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    const [clipboardHeader, recentHeader] = [...ui.root.querySelectorAll(".group-header")];
+    // Down to the first Recent option: its header, then the option.
+    await ui.press("ArrowDown");
+    scroll.mockClear();
+    await ui.press("ArrowDown");
+    expect(scroll.mock.contexts).toEqual([recentHeader, ui.rows()[2]]);
+    // An option inside a group scrolls itself only.
+    scroll.mockClear();
+    await ui.press("ArrowDown");
+    expect(scroll.mock.contexts).toEqual([ui.rows()[3]]);
+    // Back to index 0 (wrap down from the last option): the Clipboard header comes into view.
+    scroll.mockClear();
+    await ui.press("ArrowDown");
+    expect(ui.selected()).toBe(0);
+    expect(scroll.mock.contexts).toEqual([clipboardHeader, ui.rows()[0]]);
+  });
+
+  it("scrolls the selected option into view again when the window is resized (QB-23)", async () => {
+    const ui = await mount({ "": [...clips, ...recent] });
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    const [clipboardHeader] = [...ui.root.querySelectorAll(".group-header")];
+    scroll.mockClear();
+    window.dispatchEvent(new Event("resize"));
+    // Earlier mounts of this file still listen on the window; this mount's listener ran last.
+    expect(scroll.mock.contexts.slice(-2)).toEqual([clipboardHeader, ui.rows()[0]]);
+    expect(ui.selected()).toBe(0);
+  });
+
+  it("scrolls the option only when the list has no groups", async () => {
+    const ui = await mount({ "": recent });
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    await ui.press("ArrowDown");
+    expect(scroll.mock.contexts).toEqual([ui.rows()[1]]);
+  });
+
   it("shows no header for a typed query", async () => {
     const ui = await mount({ "": [...clips, ...recent], c: [...clips, ...recent] });
     await ui.type("c");

@@ -174,11 +174,11 @@ declare global {
 }
 
 /** A backend with fixed sample data, controllable through `window.__quickbarDemo`. */
-export function createDemoBackend(now: () => number = Date.now): Backend {
+export function createDemoBackend(now: () => number = Date.now, copies: DemoEntry[] = DEMO_CLIPS): Backend {
   const calls: DemoCall[] = [];
   const handlers: { event: BackendEvent; handler: () => void }[] = [];
   let recent: string[] = [];
-  let clips = [...DEMO_CLIPS];
+  let clips = [...copies];
   let pending: { id: string; at: number } | null = null;
   let lastQuery = "";
   window.__quickbarDemo = {
@@ -240,5 +240,8 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
 
 /** The Tauri backend inside the app, the demo backend in a plain browser. */
 export function chooseBackend(): Backend {
-  return "__TAURI_INTERNALS__" in window ? tauriBackend : createDemoBackend();
+  if ("__TAURI_INTERNALS__" in window) return tauriBackend;
+  // A demo hook for the empty-query hint: `?clips=none` starts the demo with no copies (QB-23).
+  const noCopies = new URLSearchParams(window.location.search).get("clips") === "none";
+  return createDemoBackend(Date.now, noCopies ? [] : DEMO_CLIPS);
 }

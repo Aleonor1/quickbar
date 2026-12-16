@@ -38,6 +38,18 @@ describe("chooseBackend", () => {
     expect(window.__quickbarDemo).toBeDefined();
   });
 
+  it("starts the demo with no clipboard copies when the page URL says clips=none (QB-23)", async () => {
+    window.history.replaceState(null, "", "/?clips=none");
+    try {
+      const backend = chooseBackend();
+      expect(await backend.search("")).toEqual([]);
+      expect(await backend.search("clip")).toHaveLength(1);
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+    expect(await chooseBackend().search("")).toEqual(CLIP_ITEMS);
+  });
+
   it("uses the Tauri backend inside the app", () => {
     window.__TAURI_INTERNALS__ = {};
     expect(chooseBackend()).toBe(tauriBackend);

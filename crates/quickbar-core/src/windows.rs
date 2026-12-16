@@ -667,12 +667,12 @@ mod tests {
             let (provider, store) = with_store();
             let reads = Cell::new(0);
             // The only code that reads icons is the icon pass, which neither
-            // `publish` nor `search` has a way to call: they leave the store as it was.
+            // `publish` nor `search` is given an extractor for: a search and a
+            // publish leave the store as it was, and only the pass below reads.
             provider.publish(vec![book1()]);
             assert_eq!(found(&provider, "book1").len(), 1);
             assert_eq!(found(&provider, "").len(), 0);
             assert_eq!(store.get(EXCEL), None);
-            assert_eq!(reads.get(), 0);
             let mut work = IconWork::new();
             let extract = |_: &str| {
                 reads.set(reads.get() + 1);

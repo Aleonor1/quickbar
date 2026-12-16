@@ -37,7 +37,7 @@ mod windows {
     use std::path::{Path, PathBuf};
     use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
     use std::sync::OnceLock;
-    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    use std::time::Duration;
 
     use quickbar_core::update::{self, Decision, Http, Install, Schedule, Updater, Version};
     use tauri::{AppHandle, Manager};
@@ -88,7 +88,7 @@ mod windows {
         }
         let installed = is_installed();
         log::info!("updater: quickbar {current}, installed {installed}, automatic {auto_update}");
-        let schedule = Schedule::new(auto_update, unix_now());
+        let schedule = Schedule::new(auto_update, crate::files_watch::now());
         let updater = Updater::new(current, installed);
         let app = app.clone();
         std::thread::spawn(move || run(&app, &requests, &dir, schedule, updater));
@@ -122,7 +122,7 @@ mod windows {
     ) {
         let http = Ureq::new(updater.current());
         loop {
-            let now = unix_now();
+            let now = crate::files_watch::now();
             if schedule.due(now) {
                 schedule.attempted(now);
                 check(app, requests, dir, &mut updater, &http, None);
@@ -214,12 +214,6 @@ mod windows {
     fn bar_visible(app: &AppHandle) -> bool {
         app.get_webview_window("main")
             .is_some_and(|window| window.is_visible().unwrap_or(false))
-    }
-
-    fn unix_now() -> u64 {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs())
     }
 
     /// An installed copy has the installer's `uninstall.exe` next to it.

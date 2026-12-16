@@ -264,13 +264,15 @@ mod tests {
     use crate::calc::CalcProvider;
     use crate::clipboard::ClipboardProvider;
     use crate::commands::CommandsProvider;
-    use crate::files::FileProvider;
+    use crate::everything::EverythingProvider;
+    use crate::files::{FileEntry, FileProvider};
     use crate::item::Kind;
     use crate::matcher::{score, Match, Target, Tier};
     use crate::provider::tests::item;
     use crate::system::SystemProvider;
     use crate::tests::temp_dir;
     use crate::web::WebProvider;
+    use crate::windows::{WindowFacts, WindowsProvider};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{mpsc, Arc};
     use std::thread;
@@ -813,8 +815,10 @@ mod tests {
         assert_eq!(ids(&engine.search("")), empty_bar[..5]);
     }
 
-    // QB-18 journey J9 in the core: registered as the shell registers them,
-    // only the clipboard lists on the empty bar, above the recent items.
+    // QB-18 journey J9 in the core, with the providers EPIC-2 added: registered
+    // in the order `src-tauri/src/providers.rs` registers them (the clipboard
+    // provider comes from `platform/clipboard.rs`). Only the clipboard lists on
+    // the empty bar, above the recent items; a window has no row there.
     #[test]
     fn the_providers_the_shell_registers_list_the_copies_first_on_the_empty_bar() {
         let settings = Settings::default();
@@ -828,8 +832,28 @@ mod tests {
         let clipboard = Arc::new(clipboard);
         engine.add_provider(Box::new(Arc::clone(&clipboard)));
         engine.add_provider(Box::new(Arc::new(AppsProvider::new())));
+        let windows = WindowsProvider::new(1);
+        windows.publish(vec![WindowFacts {
+            handle: 0x1A2B,
+            title: "Book1 - Excel".into(),
+            class_name: "XLMAIN".into(),
+            exe_path: "C:\\Office\\EXCEL.EXE".into(),
+            pid: 4242,
+            visible: true,
+            ..WindowFacts::default()
+        }]);
+        engine.add_provider(Box::new(Arc::new(windows)));
         let files = FileProvider::new(Box::new(|| 1), None);
         engine.add_provider(Box::new(Arc::new(files)));
+        let everything = Arc::new(EverythingProvider::new(Vec::new(), Box::new(|| 1), None));
+        let seen = FileEntry {
+            path: Path::new("/d/budget.xlsx").to_path_buf(),
+            name: "budget.xlsx".into(),
+            is_dir: false,
+            modified: 0,
+        };
+        everything.publish("budget", vec![seen]);
+        engine.add_provider(Box::new(Arc::clone(&everything)));
         engine.add_provider(Box::new(CalcProvider));
         assert!(engine.search("").is_empty());
 
@@ -840,6 +864,16 @@ mod tests {
         }
         let titles: Vec<String> = engine.search("").into_iter().map(|i| i.title).collect();
         assert_eq!(titles, ["beta", "alpha", "Quit quickbar"]);
+
+        // A file Everything answered with is a recent item once it was run.
+        engine.search("budget");
+        assert!(matches!(
+            run(&engine, "file:/d/budget.xlsx", 11),
+            Outcome::Run { .. }
+        ));
+        let titles: Vec<String> = engine.search("").into_iter().map(|i| i.title).collect();
+        assert_eq!(titles, ["beta", "alpha", "budget.xlsx", "Quit quickbar"]);
+        assert!(!titles.iter().any(|title| title.contains("Book1")));
     }
 
     #[test]

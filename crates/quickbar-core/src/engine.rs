@@ -45,7 +45,14 @@ struct State {
 }
 
 /// Tie-break order between providers; any other provider comes after these.
-const PROVIDER_PRIORITY: [&str; 5] = ["apps", "commands", "system", "files", "clipboard"];
+const PROVIDER_PRIORITY: [&str; 6] = [
+    "apps",
+    "commands",
+    "system",
+    "files",
+    "everything",
+    "clipboard",
+];
 
 impl Engine {
     pub fn new(settings: Settings) -> Self {

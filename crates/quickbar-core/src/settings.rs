@@ -18,6 +18,8 @@ pub struct Settings {
     pub file_roots: Vec<String>,
     pub file_excludes: Vec<String>,
     pub file_max_entries: usize,
+    /// Ask Everything for whole-disk file results while it runs (QB-21).
+    pub use_everything: bool,
     pub clipboard_history_size: usize,
     /// How many of the newest copies the empty bar lists; 0 lists none.
     pub clipboard_on_empty_bar: usize,
@@ -37,6 +39,7 @@ impl Default for Settings {
                 .map(String::from)
                 .to_vec(),
             file_max_entries: 200_000,
+            use_everything: true,
             clipboard_history_size: 50,
             clipboard_on_empty_bar: 10,
             launch_at_login: true,
@@ -148,6 +151,7 @@ mod tests {
             ["node_modules", ".git", "$RECYCLE.BIN", "AppData", ".cache"]
         );
         assert_eq!(settings.file_max_entries, 200_000);
+        assert!(settings.use_everything);
         assert_eq!(settings.clipboard_history_size, 50);
         assert_eq!(settings.clipboard_on_empty_bar, 10);
         assert!(settings.launch_at_login);
@@ -216,6 +220,22 @@ mod tests {
         let (settings, warning) = Settings::load(&path);
         assert_eq!(settings, Settings::default());
         assert!(warning.unwrap().contains("settings.json"));
+    }
+
+    // QB-21: whole-disk search through Everything, on unless turned off.
+    #[test]
+    fn use_everything_reads_false() {
+        let path = temp_dir("settings-use-everything").join("settings.json");
+        fs::write(&path, r#"{ "useEverything": false }"#).unwrap();
+        let (settings, warning) = Settings::load(&path);
+        assert_eq!(warning, None);
+        assert_eq!(
+            settings,
+            Settings {
+                use_everything: false,
+                ..Settings::default()
+            }
+        );
     }
 
     #[test]

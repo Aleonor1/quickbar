@@ -9,6 +9,7 @@ pub mod calc;
 pub mod clipboard;
 pub mod commands;
 pub mod engine;
+pub mod everything;
 pub mod files;
 pub mod frecency;
 pub mod hotkey;

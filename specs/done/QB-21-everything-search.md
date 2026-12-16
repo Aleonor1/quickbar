@@ -59,7 +59,7 @@ On Windows: install Everything from voidtools (free) with the "Everything Servic
 
 Known upstream issue (everything-ipc 0.1.4, `wm` `query()`): the crate posts a query before it stores the reply's sender, so an answer that arrives first is dropped. The request then times out after 1 s, quickbar backs off for 10 s, and the log shows "Everything not available: query timed out" followed by "Everything available". This is rare and fixes itself. Nothing in quickbar changes for it, and no upstream issue was filed from this run. A transient timeout, this race included, also clears Everything's rows for the 10 s back-off.
 
-Known limit: a file inside a hidden folder whose name does not start with a dot (for example `AppData`) is still listed when its own attributes are plain, because Everything reports only the item's own attributes. No code handles it.
+Known limit: a file inside a hidden folder whose name does not start with a dot (for example `C:\ProgramData`; `AppData` is already left out by the default `fileExcludes`) is still listed when its own attributes are plain, because Everything reports only the item's own attributes. No code handles it.
 
 ## Delivery log
 

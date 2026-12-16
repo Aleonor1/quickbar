@@ -23,6 +23,7 @@ const GLYPHS: Record<Kind, string> = {
   system: "S",
   clipboard: "C",
   command: ">",
+  window: "T",
 };
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = "") {

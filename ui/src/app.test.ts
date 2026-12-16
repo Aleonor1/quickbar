@@ -429,6 +429,55 @@ describe("app icons", () => {
   });
 });
 
+describe("window rows", () => {
+  const book1: ResultItem = {
+    id: "win:1a2b",
+    title: "Book1 - Excel",
+    subtitle: "Window · EXCEL.EXE",
+    kind: "window",
+    icon: null,
+  };
+
+  it("shows a window row with the T glyph, its title, and its subtitle", async () => {
+    const ui = await mount({ excel: [book1, item("app:excel", "Excel")] });
+    await ui.type("excel");
+    const row = ui.rows()[0];
+    expect(row.querySelector(".glyph")!.textContent).toBe("T");
+    expect(row.querySelector(".title")!.textContent).toBe("Book1 - Excel");
+    expect(row.querySelector(".subtitle")!.textContent).toBe("Window · EXCEL.EXE");
+  });
+
+  it("switches on Enter: execute first, then hide", async () => {
+    const ui = await mount({ excel: [book1] });
+    await ui.type("excel");
+    const order: string[] = [];
+    ui.backend.execute.mockImplementationOnce(async () => {
+      order.push("execute");
+      return done;
+    });
+    ui.backend.hide.mockImplementationOnce(async () => {
+      order.push("hide");
+    });
+    await ui.press("Enter");
+    expect(ui.backend.execute).toHaveBeenCalledWith("win:1a2b", false);
+    expect(order).toEqual(["execute", "hide"]);
+  });
+
+  it("shows that the window closed and keeps the bar", async () => {
+    const ui = await mount({ excel: [book1] });
+    await ui.type("excel");
+    ui.backend.execute.mockResolvedValueOnce({
+      status: "error",
+      message: "That window is closed. Search again.",
+      keepOpen: true,
+    });
+    await ui.press("Enter");
+    expect(ui.footer()).toBe("That window is closed. Search again.");
+    expect(ui.backend.hide).not.toHaveBeenCalled();
+    expect(ui.rows()).toHaveLength(1);
+  });
+});
+
 describe("layout and accessibility", () => {
   it("requests a height that fits the input, the visible rows, and the footer", async () => {
     const many = Array.from({ length: 10 }, (_, i) => item(`r${i}`));

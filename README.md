@@ -38,6 +38,8 @@ With nothing typed, the bar lists the last texts you copied (10 by default), new
 
 App results show the app's own icon, read in the background and cached in `%LOCALAPPDATA%\dev.quickbar.app\icons\`; an app without a usable icon shows the generic app glyph.
 
+Open windows are results too: type part of a window's title or of its program's name (`excel`, `chrome`) and Enter brings that window to the front, restoring it when minimized. A window is listed above the app of the same name ("Book1 - Excel", subtitle "Window · EXCEL.EXE", above the Excel app), unless you usually pick the app for what you typed. Only the windows of the current virtual desktop are listed.
+
 ## Tray and settings
 
 quickbar runs from the tray and only one copy runs at a time: starting it again shows the bar. Left-click the tray icon to open the bar; right-click for the menu.

@@ -45,6 +45,8 @@ pub fn perform(
         Action::System {
             command: quickbar_core::item::SystemCommand::EmptyRecycleBin,
         } => platform::power::empty_recycle_bin().map(|()| None),
+        // Before the bar hides: quickbar is still the foreground process.
+        Action::SwitchWindow { handle } => platform::windows::switch_to(*handle).map(|()| None),
         // The other system commands and the launch and reveal actions have a
         // command line, handled above.
         _ => Err("Not supported on this system".into()),

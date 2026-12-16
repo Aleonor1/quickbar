@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-export type Kind = "app" | "file" | "folder" | "calculator" | "web" | "system" | "clipboard" | "command";
+export type Kind = "app" | "file" | "folder" | "calculator" | "web" | "system" | "clipboard" | "command" | "window";
 
 export interface ResultItem {
   id: string;
@@ -82,6 +82,12 @@ export const DEMO_ENTRIES: DemoEntry[] = [
   app("app:code", "Visual Studio Code", CODE_ICON),
   app("app:chrome", "Google Chrome", CHROME_ICON),
   entry("app:broken", "app", "Broken shortcut", "Application", { error: "Could not open Broken shortcut" }),
+  // QB-19: open windows come before the app of the same name, as the core's boost ranks them. This
+  // backend matches titles only; the core also matches the program name (chrome for chrome.exe).
+  entry("win:1a2b", "window", "Book1 - Excel", "Window · EXCEL.EXE"),
+  entry("win:3c4d", "window", "Pull requests · GitHub", "Window · chrome.exe"),
+  entry("win:5e6f", "window", "Untitled - Paint", "Window · mspaint.exe", { error: "That window is closed. Search again." }),
+  entry("app:excel", "app", "Excel", "Application"),
   entry("file:raport", "file", "Raport Școală.docx", "~/Documents", { alt: "Reveal in File Explorer" }),
   entry("folder:downloads", "folder", "Downloads", "~"),
   entry("calc", "calculator", "= 87", "Calculator · Enter to copy"),
@@ -200,8 +206,8 @@ export function createDemoBackend(now: () => number = Date.now): Backend {
         return { status: "confirm", message: found.confirm, keepOpen: true };
       }
       if (found === DEMO_CLEAR) clips = [];
-      // A copied text is not learned, as in the core.
-      if (!DEMO_CLIPS.includes(found)) recent = [id, ...recent.filter((r) => r !== id)];
+      // A copied text and a window are not learned, as in the core.
+      if (!DEMO_CLIPS.includes(found) && found.item.kind !== "window") recent = [id, ...recent.filter((r) => r !== id)];
       if (found.message) return { status: "done", message: found.message, keepOpen: true };
       return { status: "done", message: null, keepOpen: false };
     },

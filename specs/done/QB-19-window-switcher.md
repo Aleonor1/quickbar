@@ -1,7 +1,7 @@
 ---
 id: QB-19
 title: Switch to an open window by name
-status: To Do
+status: Done
 effort: HIGH
 epic: EPIC-2
 depends_on: []
@@ -63,3 +63,8 @@ Window rows use the existing row component. The subtitle format is `Window · <e
 On Windows, after installing the build of this head: the manual-test rows of this story.
 
 ## Delivery log
+
+- 2026-12-16 impl-QB-19: In Progress on branch `story/QB-19-window-switcher` from `epic/EPIC-2-quickbar-v2` at 1eb2a8c (standing approval of Aleonor1 for this build).
+- 2026-12-16 impl-QB-19: pull request #21 opened against epic/EPIC-2-quickbar-v2 (code head 737c5bc; CI run 49752366316 green on Linux and Windows, the four Win32 window tests passed), status In Progress to In Review. Routine write under the standing approval from Aleonor1 for QB-19.
+- 2026-12-16 impl-QB-19: review round 2 on pull request #21: epic 197b890 (QB-18) merged in, empty-bar assertions updated, a window that stays minimized after the restore now gives the refusal message (review thread 1, plus thread 2's SAFETY comment; both resolved), manual rows 5 and 9 extended, the UI session's spec committed. Code head 31a7a7e; CI run 49757401220 green on Linux and Windows, the five Win32 window tests passed. Status stays In Review.
+* 2026-12-16 coordinator: QA PASS, UI PASS, review PASS at 1fcd57d (round 2; Windows CI run 49757401220 green on 31a7a7e); merged into epic/EPIC-2-quickbar-v2 as ac72715 (local PR #21). Review r2 Minor (e2e header wording) goes to the epic polish story. Manual rows "QB-19 Window switching" stay open for the Windows hand-over.

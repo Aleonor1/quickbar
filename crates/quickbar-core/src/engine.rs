@@ -45,8 +45,9 @@ struct State {
 }
 
 /// Tie-break order between providers; any other provider comes after these.
-const PROVIDER_PRIORITY: [&str; 6] = [
+const PROVIDER_PRIORITY: [&str; 7] = [
     "apps",
+    "windows",
     "commands",
     "system",
     "files",
@@ -192,6 +193,7 @@ impl Engine {
                     .cmp(&a.pinned)
                     .then(picks_b.cmp(picks_a))
                     .then(b.matched.tier.cmp(&a.matched.tier))
+                    .then(b.boost.cmp(&a.boost))
                     .then(weight_b.total_cmp(weight_a))
                     .then(b.matched.score.cmp(&a.matched.score))
                     .then(priority_a.cmp(priority_b))
@@ -467,6 +469,61 @@ mod tests {
             )],
         );
         assert_eq!(ids(&engine.search("x")), ["calc", "a:exact", "web:search"]);
+    }
+
+    #[test]
+    fn a_boosted_candidate_ranks_first_in_its_tier_and_learned_picks_still_win() {
+        let boosted = |id: &str, tier: Tier| Candidate {
+            boost: true,
+            ..cand(id, tier, 1)
+        };
+        let engine = engine(
+            8,
+            vec![
+                fixed(
+                    "apps",
+                    vec![
+                        cand("a:used", Tier::Exact, 99),
+                        cand("a:prefix", Tier::Prefix, 99),
+                    ],
+                ),
+                fixed(
+                    "windows",
+                    vec![
+                        boosted("w:exact", Tier::Exact),
+                        boosted("w:sub", Tier::Substring),
+                    ],
+                ),
+            ],
+        );
+        // Used before, for another query: a weight, but no pick for "x".
+        let mut usage = Usage::default();
+        usage.record("a:used", "other", 10);
+        engine.set_usage(usage);
+        assert_eq!(
+            ids(&engine.search("x")),
+            ["w:exact", "a:used", "a:prefix", "w:sub"]
+        );
+        // Picked for this query: the pick outranks the boost.
+        engine.search("x");
+        assert!(matches!(run(&engine, "a:used", 20), Outcome::Run { .. }));
+        assert_eq!(
+            ids(&engine.search("x")),
+            ["a:used", "w:exact", "a:prefix", "w:sub"]
+        );
+    }
+
+    #[test]
+    fn windows_break_a_tie_after_apps_and_before_commands() {
+        let providers = ["commands", "windows", "apps"]
+            .into_iter()
+            .map(|p| fixed(p, vec![cand(&format!("{p}:x"), Tier::Prefix, 1)]))
+            .collect();
+        let engine = engine(8, providers);
+        assert_eq!(
+            ids(&engine.search("x")),
+            ["apps:x", "windows:x", "commands:x"]
+        );
     }
 
     #[test]

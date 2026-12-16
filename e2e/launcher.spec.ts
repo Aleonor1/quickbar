@@ -128,12 +128,12 @@ test("the window height follows the rows, at most 8, and the list scrolls", asyn
   await search.fill("quickbar");
   await expect.poll(() => lastHeight(page)).toBe(18 + 56 + 4 * 48 + 28);
   await search.fill("o");
-  await expect(page.getByRole("option")).toHaveCount(10);
+  await expect(page.getByRole("option")).toHaveCount(11);
   await expect.poll(() => lastHeight(page)).toBe(18 + 56 + 8 * 48 + 28);
   const list = page.getByRole("listbox", { name: "Results" });
   expect(await list.evaluate((el) => el.clientHeight)).toBe(8 * 48);
   await search.press("ArrowUp");
-  await expect(page.getByRole("option").nth(9)).toBeInViewport();
+  await expect(page.getByRole("option").nth(10)).toBeInViewport();
   expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 });
 
@@ -184,7 +184,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     const search = await open(page);
     await expectNoSeriousA11yIssues(page);
     await search.fill("o");
-    await expect(page.getByRole("option")).toHaveCount(10);
+    await expect(page.getByRole("option")).toHaveCount(11);
     await expectNoSeriousA11yIssues(page);
     await search.fill("zzz");
     await expect(page.getByRole("option", { name: /Search Google for "zzz"/ })).toBeVisible();

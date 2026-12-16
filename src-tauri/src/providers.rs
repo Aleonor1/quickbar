@@ -13,6 +13,7 @@ use quickbar_core::icons::IconStore;
 use quickbar_core::settings::Settings;
 use quickbar_core::system::SystemProvider;
 use quickbar_core::web::WebProvider;
+use quickbar_core::windows::WindowsProvider;
 use tauri::{AppHandle, Manager};
 
 use crate::files_watch;
@@ -38,6 +39,11 @@ pub fn register(engine: &mut Engine, settings: &Settings, app: &AppHandle) {
     engine.add_provider(Box::new(apps.clone()));
     let icon_work = platform::icons::start(apps.clone(), icons, app.clone());
     platform::apps::start(apps, icon_work, app.clone());
+
+    // QB-19: open windows, snapshotted on a thread of their own at every show.
+    let windows = Arc::new(WindowsProvider::new(std::process::id()));
+    engine.add_provider(Box::new(windows.clone()));
+    platform::windows::start(windows, app);
 
     // Files: the shell keeps a handle for the background indexer.
     let files = Arc::new(FileProvider::new(

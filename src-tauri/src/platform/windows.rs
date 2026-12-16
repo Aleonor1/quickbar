@@ -261,6 +261,11 @@ pub fn switch_to(handle: u64) -> Result<(), String> {
         }
         if IsIconic(hwnd) != 0 {
             ShowWindow(hwnd, SW_RESTORE);
+            // A window can refuse the restore (an elevated one can, to quickbar):
+            // say so rather than hide the bar over a window still minimized.
+            if IsIconic(hwnd) != 0 {
+                return Err(SWITCH_REFUSED.into());
+            }
         }
         if SetForegroundWindow(hwnd) == 0 {
             return Err(SWITCH_REFUSED.into());
@@ -297,9 +302,10 @@ mod tests {
     use std::ptr::{null, null_mut};
     use std::sync::Mutex;
     use std::time::{SystemTime, UNIX_EPOCH};
+    use windows_sys::Win32::Foundation::{LRESULT, WPARAM};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, IsIconic, ShowWindow, SW_MINIMIZE, WS_EX_TOOLWINDOW,
-        WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, IsIconic, SetWindowLongPtrW, ShowWindow,
+        GWLP_WNDPROC, SW_MINIMIZE, WM_QUERYOPEN, WS_EX_TOOLWINDOW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     };
 
     /// One test at a time makes windows: a snapshot reads the titles of this
@@ -426,6 +432,7 @@ mod tests {
         let window = TestWindow::new(&unique("minimized"), 0, null_mut());
         // SAFETY: value arguments on a window this thread made.
         unsafe { ShowWindow(window.0, SW_MINIMIZE) };
+        // SAFETY: value argument on a window this thread made.
         assert_ne!(unsafe { IsIconic(window.0) }, 0);
         // A test runner is not the foreground process, so Windows may refuse
         // the foreground; the restore happens either way.
@@ -436,5 +443,41 @@ mod tests {
         );
         // SAFETY: as above.
         assert_eq!(unsafe { IsIconic(window.0) }, 0);
+    }
+
+    /// Answers no to every restore, as an elevated window can to quickbar,
+    /// and leaves every other message to the default procedure.
+    unsafe extern "system" fn refuses_restore(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        if msg == WM_QUERYOPEN {
+            return 0;
+        }
+        // SAFETY: the arguments are the ones Windows passed in.
+        unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+    }
+
+    #[test]
+    fn a_minimized_window_that_refuses_the_restore_gives_the_refusal() {
+        let _one = WINDOWS.lock().unwrap_or_else(|e| e.into_inner());
+        let window = TestWindow::new(&unique("refuses restore"), 0, null_mut());
+        // SAFETY: value arguments on a window this thread made; the new
+        // procedure is a function that lives as long as the process.
+        unsafe {
+            SetWindowLongPtrW(
+                window.0,
+                GWLP_WNDPROC,
+                refuses_restore as *const () as isize,
+            );
+            ShowWindow(window.0, SW_MINIMIZE);
+        }
+        // SAFETY: value argument on a window this thread made.
+        assert_ne!(unsafe { IsIconic(window.0) }, 0);
+        assert_eq!(switch_to(window.handle()), Err(SWITCH_REFUSED.into()));
+        // SAFETY: as above.
+        assert_ne!(unsafe { IsIconic(window.0) }, 0);
     }
 }

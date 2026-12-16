@@ -92,10 +92,19 @@ describe("demo backend", () => {
     expect(withIcon.map((entry) => entry.item.id)).toEqual(["app:code", "app:chrome"]);
     for (const entry of withIcon) expect(entry.item.icon).toMatch(/^data:image\/svg\+xml,%3Csvg%20/);
     expect(apps.find((entry) => entry.item.id === "app:broken")!.item.icon).toBeNull();
-    const others = [...DEMO_ENTRIES, ...DEMO_CLIPS, DEMO_CLEAR].filter((entry) => entry.item.kind !== "app");
+    const others = [...DEMO_ENTRIES, ...DEMO_CLIPS, DEMO_CLEAR].filter(
+      (entry) => entry.item.kind !== "app" && entry.item.kind !== "window",
+    );
     expect(others.every((entry) => entry.item.icon === null)).toBe(true);
     const backend = createDemoBackend(now);
     expect((await backend.search("visual"))[0]).toEqual(withIcon[0].item);
+  });
+
+  it("gives the sample Excel and Chrome windows their program's icon and Paint's window none", () => {
+    const icon = (id: string) => DEMO_ENTRIES.find((entry) => entry.item.id === id)!.item.icon;
+    expect(icon("win:1a2b")).toMatch(/^data:image\/svg\+xml,%3Csvg%20/);
+    expect(icon("win:3c4d")).toBe(icon("app:chrome"));
+    expect(icon("win:5e6f")).toBeNull();
   });
 
   it("finds sample items by every query word, ignoring case and diacritics", async () => {

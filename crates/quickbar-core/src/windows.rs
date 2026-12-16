@@ -3,8 +3,10 @@
 //! thread publishes. `search` reads that list only, so a keystroke never asks
 //! Windows for anything.
 
-use std::sync::RwLock;
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, RwLock};
 
+use crate::icons::IconStore;
 use crate::item::{Action, Kind, ResultItem};
 use crate::matcher::{score, Query, Target};
 use crate::provider::{Candidate, Provider};
@@ -77,10 +79,15 @@ fn file_name(path: &str) -> &str {
 pub struct WindowsProvider {
     own_pid: u32,
     windows: RwLock<Vec<Listed>>,
+    /// QB-20: the icons of the programs, shared with the icon thread.
+    icons: Arc<IconStore>,
+    /// The programs a publish has listed so far in this process.
+    seen: Mutex<HashSet<String>>,
 }
 
 struct Listed {
     handle: u64,
+    exe_path: String,
     title: Target,
     program: Target,
     item: ResultItem,
@@ -90,21 +97,52 @@ impl WindowsProvider {
     /// A provider with no windows yet. The windows of `own_pid` (quickbar's
     /// process) are never listed.
     pub fn new(own_pid: u32) -> Self {
+        Self::with_icons(own_pid, Arc::default())
+    }
+
+    /// A provider whose results carry the icons in `icons`, by the exe path
+    /// of the window's program.
+    pub fn with_icons(own_pid: u32, icons: Arc<IconStore>) -> Self {
         WindowsProvider {
             own_pid,
             windows: RwLock::new(Vec::new()),
+            icons,
+            seen: Mutex::default(),
         }
     }
 
+    /// The exe path of every program with a listed window, each once, in
+    /// z-order of its topmost window; windows whose program could not be read
+    /// add none.
+    pub fn icon_sources(&self) -> Vec<String> {
+        let mut seen = HashSet::new();
+        let windows = self.windows.read().unwrap();
+        windows
+            .iter()
+            .map(|window| window.exe_path.as_str())
+            .filter(|path| !path.is_empty() && seen.insert(*path))
+            .map(str::to_string)
+            .collect()
+    }
+
     /// Swaps in a new snapshot at once, top window first, keeping the windows
-    /// the taskbar would list: a search sees the old list or the new.
-    pub fn publish(&self, windows: Vec<WindowFacts>) {
-        let listed = windows
+    /// the taskbar would list: a search sees the old list or the new. Returns
+    /// whether a program came up that no earlier publish of this process had
+    /// listed, which is when the icon thread has something new to read.
+    pub fn publish(&self, windows: Vec<WindowFacts>) -> bool {
+        let listed: Vec<Listed> = windows
             .into_iter()
             .filter(|window| is_switchable(window, self.own_pid))
             .map(Listed::new)
             .collect();
+        let mut seen = self.seen.lock().unwrap();
+        let mut brought_new = false;
+        for window in listed.iter().filter(|window| !window.exe_path.is_empty()) {
+            brought_new |= seen.insert(window.exe_path.clone());
+        }
+        drop(seen);
         *self.windows.write().unwrap() = listed;
+        brought_new
     }
 }
 
@@ -130,6 +168,21 @@ impl Listed {
                 kind: Kind::Window,
                 icon: None,
             },
+            exe_path: window.exe_path,
+        }
+    }
+}
+
+impl WindowsProvider {
+    /// The one place a window's result is built: the icon is whatever the
+    /// store holds now for its program (`None` shows the glyph, also when the
+    /// program could not be read).
+    fn item_of(&self, window: &Listed) -> ResultItem {
+        ResultItem {
+            icon: Some(window.exe_path.as_str())
+                .filter(|path| !path.is_empty())
+                .and_then(|path| self.icons.get(path)),
+            ..window.item.clone()
         }
     }
 }
@@ -162,7 +215,7 @@ impl Provider for WindowsProvider {
                     order: (windows.len() - z) as u32,
                     remember: false,
                     boost: true,
-                    ..Candidate::new(window.item.clone(), action, matched)
+                    ..Candidate::new(self.item_of(window), action, matched)
                 });
             }
         }
@@ -493,5 +546,140 @@ mod tests {
             SWITCH_REFUSED,
             "Windows did not let quickbar switch to that window."
         );
+    }
+
+    // QB-20: window rows carry the icon of their program.
+    mod icons {
+        use super::*;
+        use crate::icons::tests::sample_png;
+        use crate::icons::{IconStore, IconWork};
+        use std::cell::Cell;
+
+        fn with_store() -> (WindowsProvider, Arc<IconStore>) {
+            let store = Arc::new(IconStore::new(None));
+            (WindowsProvider::with_icons(OWN_PID, store.clone()), store)
+        }
+
+        fn icon_of(provider: &WindowsProvider, query: &str, id: &str) -> Option<String> {
+            let hit = found(provider, query)
+                .into_iter()
+                .find(|c| c.item.id == id)
+                .unwrap();
+            hit.item.icon.map(|icon| icon.to_string())
+        }
+
+        #[test]
+        fn a_window_carries_the_stored_icon_of_its_exe_and_another_exe_has_none() {
+            let (provider, store) = with_store();
+            store.put(EXCEL, &sample_png(10)).unwrap();
+            provider.publish(vec![book1(), window(0x3C4D, "Pull requests", CHROME)]);
+            let icon = icon_of(&provider, "book1", "win:1a2b").unwrap();
+            assert!(icon.starts_with("data:image/png;base64,"));
+            assert_eq!(Some(icon.as_str()), store.get(EXCEL).as_deref());
+            assert_eq!(icon_of(&provider, "pull", "win:3c4d"), None);
+        }
+
+        #[test]
+        fn a_window_with_no_exe_path_has_no_icon_even_when_the_store_has_an_empty_source() {
+            let (provider, store) = with_store();
+            store.put("", &sample_png(1)).unwrap();
+            provider.publish(vec![window(0x10, "Mystery", "")]);
+            assert_eq!(icon_of(&provider, "mystery", "win:10"), None);
+        }
+
+        #[test]
+        fn an_icon_stored_after_the_publish_shows_on_the_next_search() {
+            let (provider, store) = with_store();
+            provider.publish(vec![book1()]);
+            assert_eq!(icon_of(&provider, "book1", "win:1a2b"), None);
+            store.put(EXCEL, &sample_png(10)).unwrap();
+            assert!(icon_of(&provider, "book1", "win:1a2b").is_some());
+        }
+
+        #[test]
+        fn the_icon_sources_list_each_exe_once_and_skip_empty_paths() {
+            let (provider, _) = with_store();
+            assert!(provider.icon_sources().is_empty());
+            let own = WindowFacts {
+                pid: OWN_PID,
+                ..window(0x10, "quickbar", "C:\\quickbar\\quickbar.exe")
+            };
+            provider.publish(vec![
+                book1(),
+                window(0x3C4D, "Pull requests", CHROME),
+                window(0x5E6F, "Book2 - Excel", EXCEL),
+                window(0x7081, "Mystery", ""),
+                own,
+            ]);
+            assert_eq!(provider.icon_sources(), [EXCEL, CHROME]);
+        }
+
+        #[test]
+        fn a_publish_says_whether_it_brought_a_program_not_seen_before() {
+            let (provider, _) = with_store();
+            assert!(!provider.publish(vec![]));
+            assert!(provider.publish(vec![book1()]));
+            // The same program again, even in a new window.
+            assert!(!provider.publish(vec![book1(), window(0x5E6F, "Book2 - Excel", EXCEL)]));
+            assert!(provider.publish(vec![book1(), window(0x3C4D, "Pull requests", CHROME)]));
+            // A program seen once stays seen after its windows closed.
+            assert!(!provider.publish(vec![]));
+            assert!(!provider.publish(vec![book1()]));
+            // No program path, and a window the taskbar would not list, bring nothing.
+            let hidden = WindowFacts {
+                visible: false,
+                ..window(0x11, "Hidden", r"C:\Apps\hidden.exe")
+            };
+            assert!(!provider.publish(vec![window(0x7081, "Mystery", ""), hidden]));
+        }
+
+        #[test]
+        fn the_icon_pass_asks_each_source_of_apps_and_windows_once_across_publishes() {
+            let (provider, store) = with_store();
+            let apps = [r"C:\Menu\Chrome.lnk".to_string(), EXCEL.to_string()];
+            provider.publish(vec![book1(), window(0x3C4D, "Pull requests", CHROME)]);
+            let asked = Cell::new(Vec::new());
+            let extract = |source: &str| {
+                let mut list = asked.take();
+                list.push(source.to_string());
+                asked.set(list);
+                Ok(sample_png(10))
+            };
+            let mut work = IconWork::new();
+            let mut sources = apps.to_vec();
+            sources.extend(provider.icon_sources());
+            work.run(&store, &sources, extract, || {}, |line| panic!("{line}"));
+            let mut first = asked.take();
+            first.sort();
+            let mut expected = vec![apps[0].clone(), EXCEL.to_string(), CHROME.to_string()];
+            expected.sort();
+            assert_eq!(first, expected);
+            // A new publish with the same programs asks for nothing more.
+            provider.publish(vec![window(0x5E6F, "Book2 - Excel", EXCEL), book1()]);
+            let mut sources = apps.to_vec();
+            sources.extend(provider.icon_sources());
+            work.run(&store, &sources, extract, || {}, |line| panic!("{line}"));
+            assert!(asked.take().is_empty());
+        }
+
+        #[test]
+        fn a_search_and_a_publish_never_read_an_icon() {
+            let (provider, store) = with_store();
+            let reads = Cell::new(0);
+            // The only code that reads icons is the icon pass, which neither
+            // `publish` nor `search` has a way to call: they leave the store as it was.
+            provider.publish(vec![book1()]);
+            assert_eq!(found(&provider, "book1").len(), 1);
+            assert_eq!(found(&provider, "").len(), 0);
+            assert_eq!(store.get(EXCEL), None);
+            assert_eq!(reads.get(), 0);
+            let mut work = IconWork::new();
+            let extract = |_: &str| {
+                reads.set(reads.get() + 1);
+                Ok(sample_png(10))
+            };
+            work.run(&store, &provider.icon_sources(), extract, || {}, |_| {});
+            assert_eq!(reads.get(), 1);
+        }
     }
 }

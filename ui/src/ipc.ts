@@ -72,9 +72,20 @@ const CHROME_ICON = svgIcon(
     '<circle cx="12" cy="12" r="5.5" fill="#fff"/><circle cx="12" cy="12" r="4.2" fill="#4285f4"/>',
 );
 
+const EXCEL_ICON = svgIcon(
+  '<rect width="24" height="24" rx="4" fill="#1d6f42"/>' +
+    '<path d="M7 7l10 10M17 7L7 17" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>',
+);
+
 /** An app with its own icon; any other entry shows the glyph of its kind. */
 function app(id: string, title: string, icon: string): DemoEntry {
   const sample = entry(id, "app", title, "Application");
+  return { ...sample, item: { ...sample.item, icon } };
+}
+
+/** A window whose program has an icon. */
+function windowWithIcon(id: string, title: string, subtitle: string, icon: string): DemoEntry {
+  const sample = entry(id, "window", title, subtitle);
   return { ...sample, item: { ...sample.item, icon } };
 }
 
@@ -84,8 +95,9 @@ export const DEMO_ENTRIES: DemoEntry[] = [
   entry("app:broken", "app", "Broken shortcut", "Application", { error: "Could not open Broken shortcut" }),
   // QB-19: open windows come before the app of the same name, as the core's boost ranks them. This
   // backend matches titles only; the core also matches the program name (chrome for chrome.exe).
-  entry("win:1a2b", "window", "Book1 - Excel", "Window · EXCEL.EXE"),
-  entry("win:3c4d", "window", "Pull requests · GitHub", "Window · chrome.exe"),
+  // QB-20: a window shows its program's icon (Chrome's is the app's); Paint's program has none, so it keeps the glyph.
+  windowWithIcon("win:1a2b", "Book1 - Excel", "Window · EXCEL.EXE", EXCEL_ICON),
+  windowWithIcon("win:3c4d", "Pull requests · GitHub", "Window · chrome.exe", CHROME_ICON),
   entry("win:5e6f", "window", "Untitled - Paint", "Window · mspaint.exe", { error: "That window is closed. Search again." }),
   entry("app:excel", "app", "Excel", "Application"),
   entry("file:raport", "file", "Raport Școală.docx", "~/Documents", { alt: "Reveal in File Explorer" }),

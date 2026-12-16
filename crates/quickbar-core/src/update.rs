@@ -852,6 +852,12 @@ mod tests {
         assert_eq!(updated_from(["quickbar.exe"]), None);
         assert_eq!(updated_from(["--autostart", "--updated-from"]), None);
         assert_eq!(updated_from(["--updated-from=soon"]), None);
+        // What `std::env::args` gives.
+        let args = vec![
+            String::from("quickbar.exe"),
+            String::from("--updated-from=0.2.9"),
+        ];
+        assert_eq!(updated_from(args), Some(v("0.2.9")));
         assert_eq!(updated_from(Vec::<String>::new()), None);
         assert_eq!(installer_file(v("0.3.1")), "quickbar-setup-0.3.1.exe");
     }

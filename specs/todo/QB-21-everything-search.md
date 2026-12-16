@@ -1,7 +1,7 @@
 ---
 id: QB-21
 title: Whole-disk file search through Everything
-status: In Progress
+status: In Review
 effort: HIGH
 epic: EPIC-2
 depends_on: []
@@ -60,3 +60,4 @@ On Windows: install Everything from voidtools (free) with the "Everything Servic
 ## Delivery log
 
 - 2026-12-16 impl-QB-21: In Progress on branch `story/QB-21-everything-search` from `epic/EPIC-2-quickbar-v2` at 197b890 (standing approval of Aleonor1 for this build).
+- 2026-12-16 impl-QB-21: PR #24 opened against `epic/EPIC-2-quickbar-v2` on head a5163fe (epic merged at 4b0f9d8); gates and test quality gate green on a5163fe; Windows CI green on adf2cb0 (run 49762274217: Build Windows, Gates Linux; both platform::everything tests passed). In Review under the standing approval from Aleonor1.

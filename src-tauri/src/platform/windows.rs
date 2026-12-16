@@ -9,7 +9,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
 
 use quickbar_core::windows::{WindowFacts, WindowsProvider};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 /// The snapshot thread's signal, kept in the app state for `window::show`.
 struct Snapshots(Sender<()>);
@@ -31,9 +31,7 @@ pub fn start(provider: Arc<WindowsProvider>, icons: Sender<()>, app: &AppHandle)
                 // Fails only when the icon thread has ended; windows keep their glyph.
                 let _ = icons.send(());
             }
-            if let Err(e) = app.emit("quickbar://index-updated", ()) {
-                log::warn!("index-updated: {e}");
-            }
+            crate::events::notify_index_updated(&app);
         }
     });
 }

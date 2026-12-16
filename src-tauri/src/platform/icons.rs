@@ -94,14 +94,10 @@ impl Drop for Com {
     }
 }
 
-/// One `quickbar://index-updated` per batch of new icons.
+/// One `events::notify_index_updated` per batch of new icons.
 #[cfg(windows)]
 fn updated(app: &AppHandle) {
-    use tauri::Emitter;
-
-    if let Err(e) = app.emit("quickbar://index-updated", ()) {
-        log::warn!("index-updated: {e}");
-    }
+    crate::events::notify_index_updated(app);
 }
 
 /// The icon of `source` as PNG bytes, at most 64x64, or why there is none.

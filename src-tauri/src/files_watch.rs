@@ -14,7 +14,7 @@ use quickbar_core::files::{
     build_index, resolve_roots, FileIndex, FileProvider, FsChange, HiddenFn, MAX_DEPTH,
 };
 use quickbar_core::settings::Settings;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 use crate::platform;
 
@@ -47,7 +47,9 @@ pub fn start(provider: Arc<FileProvider>, settings: &Settings, app: AppHandle) {
     let excludes = settings.file_excludes.clone();
     let max_entries = settings.file_max_entries;
     thread::spawn(move || {
-        run(&provider, &roots, &excludes, max_entries, || announce(&app));
+        run(&provider, &roots, &excludes, max_entries, || {
+            crate::events::notify_index_updated(&app)
+        });
     });
 }
 
@@ -90,13 +92,6 @@ fn handle(provider: &FileProvider, batch: Batch, rebuild: impl FnOnce() -> FileI
         return true;
     }
     provider.apply(batch.changes)
-}
-
-/// The UI re-runs the current query when it hears this.
-fn announce(app: &AppHandle) {
-    if let Err(e) = app.emit("quickbar://index-updated", ()) {
-        log::warn!("announce the file index: {e}");
-    }
 }
 
 /// Watches every root that can be watched; the others are logged and skipped.

@@ -2,6 +2,7 @@
 //! `quickbar-core`.
 
 mod commands;
+mod events;
 mod executor;
 mod files_watch;
 mod platform;

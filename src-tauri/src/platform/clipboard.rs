@@ -5,12 +5,12 @@
 
 use std::sync::Arc;
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use quickbar_core::clipboard::ClipboardProvider;
 use quickbar_core::engine::Engine;
 use quickbar_core::settings::Settings;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 
@@ -18,8 +18,11 @@ const POLL_INTERVAL: Duration = Duration::from_millis(500);
 /// "Clear clipboard history", and starts the listener.
 pub fn register(engine: &mut Engine, settings: &Settings, app: &AppHandle) {
     let provider = Arc::new(
-        ClipboardProvider::new(settings.clipboard_history_size, Box::new(unix_now))
-            .on_empty_bar(settings.clipboard_on_empty_bar),
+        ClipboardProvider::new(
+            settings.clipboard_history_size,
+            Box::new(crate::files_watch::now),
+        )
+        .on_empty_bar(settings.clipboard_on_empty_bar),
     );
     app.manage(Arc::clone(&provider));
     engine.add_provider(Box::new(Arc::clone(&provider)));
@@ -31,12 +34,6 @@ pub fn clear_history(app: &AppHandle) {
     app.state::<Arc<ClipboardProvider>>().clear();
 }
 
-fn unix_now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
-}
-
 /// Pushes every new clipboard text into `provider` and tells the UI to run
 /// its query again.
 fn spawn_listener(provider: Arc<ClipboardProvider>, app: AppHandle) {
@@ -46,7 +43,7 @@ fn spawn_listener(provider: Arc<ClipboardProvider>, app: AppHandle) {
             thread::sleep(POLL_INTERVAL);
             if let Some(text) = reader.poll() {
                 if provider.push(&text) {
-                    let _ = app.emit("quickbar://index-updated", ());
+                    crate::events::notify_index_updated(&app);
                 }
             }
         }

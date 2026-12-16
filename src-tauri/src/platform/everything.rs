@@ -23,7 +23,7 @@ pub fn start(provider: Arc<EverythingProvider>, settings: &Settings, app: &AppHa
     let app = app.clone();
     std::thread::spawn(move || {
         serve(&provider, &excludes, windows_dir.as_deref(), ask, || {
-            announce(&app)
+            crate::events::notify_index_updated(&app)
         })
     });
 }
@@ -51,15 +51,6 @@ fn serve(
         if served.changed {
             updated();
         }
-    }
-}
-
-/// The UI re-runs the current query when it hears this.
-#[cfg(windows)]
-fn announce(app: &AppHandle) {
-    use tauri::Emitter;
-    if let Err(e) = app.emit("quickbar://index-updated", ()) {
-        log::warn!("announce Everything results: {e}");
     }
 }
 

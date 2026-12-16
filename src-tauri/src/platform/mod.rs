@@ -2,6 +2,7 @@
 //! fallback elsewhere so Linux builds and tests run.
 
 pub mod apps;
+pub mod everything;
 pub mod icons;
 
 use std::process::Command;

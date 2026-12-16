@@ -34,8 +34,9 @@ pub struct ClipboardItem {
     /// The folded prefix of the text that filters match against, built once
     /// when the text is pushed.
     target: Target,
-    /// The result id, worked out at the first listing: hashing every 100 KB
-    /// text again on each listing would take over a millisecond.
+    /// The result id, worked out once: by `push` for the new copy, and by a
+    /// listing for a copy that has none yet. Hashing every 100 KB text again
+    /// on each listing would take over a millisecond.
     id: OnceLock<String>,
 }
 

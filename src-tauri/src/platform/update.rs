@@ -247,6 +247,10 @@ mod windows {
         use std::io::Write;
 
         cleanup(dir)?;
+        // The folder above may not exist yet (QB-23); the folder itself is still made afresh.
+        if let Some(parent) = dir.parent() {
+            fs::create_dir_all(parent)?;
+        }
         fs::create_dir(dir)?;
         let path = dir.join(update::installer_file(version));
         fs::OpenOptions::new()
@@ -470,6 +474,21 @@ mod windows {
             assert_eq!(fs::read(&path).unwrap(), b"abc");
             assert!(!dir.join("other.exe").exists());
             cleanup(&dir).unwrap();
+        }
+
+        #[test]
+        fn the_installer_is_written_when_the_parent_folder_does_not_exist_yet() {
+            let root = test_dir("no-parent");
+            let dir = root.join("dev.quickbar.app").join("update");
+            assert!(!root.exists());
+            let path = write_installer(&dir, version("0.3.1"), b"abc").unwrap();
+            assert_eq!(fs::read(&path).unwrap(), b"abc");
+            assert!(dir.is_dir());
+            // The folder is still made afresh: a file left in it by an earlier run is gone.
+            fs::write(dir.join("other.exe"), b"left over").unwrap();
+            write_installer(&dir, version("0.3.1"), b"abc").unwrap();
+            assert!(!dir.join("other.exe").exists());
+            cleanup(&root).unwrap();
         }
 
         #[test]

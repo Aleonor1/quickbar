@@ -37,7 +37,7 @@ fn work_forever(
     app: &AppHandle,
     requests: &mpsc::Receiver<()>,
 ) {
-    use quickbar_core::icons::IconWork;
+    use quickbar_core::icons::{union_sources, IconWork};
 
     // Saved icons show even when the shell cannot be asked for new ones.
     if store.load() {
@@ -55,8 +55,7 @@ fn work_forever(
         // Requests that queued during a pass are one: the provider holds the latest list.
         while requests.try_recv().is_ok() {}
         // The core's work asks each source once, however many lists name it.
-        let mut sources = provider.icon_sources();
-        sources.extend(windows.icon_sources());
+        let sources = union_sources(provider.icon_sources(), windows.icon_sources());
         work.run(
             store,
             &sources,

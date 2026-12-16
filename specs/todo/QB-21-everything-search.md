@@ -1,7 +1,7 @@
 ---
 id: QB-21
 title: Whole-disk file search through Everything
-status: To Do
+status: In Progress
 effort: HIGH
 epic: EPIC-2
 depends_on: []
@@ -58,3 +58,5 @@ As a user who keeps files on other drives and folders, I find any file by name f
 On Windows: install Everything from voidtools (free) with the "Everything Service" option, keep it running, then run the manual-test rows of this story.
 
 ## Delivery log
+
+- 2026-12-16 impl-QB-21: In Progress on branch `story/QB-21-everything-search` from `epic/EPIC-2-quickbar-v2` at 197b890 (standing approval of Aleonor1 for this build).

@@ -8,7 +8,7 @@ An instant, Spotlight-style launcher for Windows. Press **Alt+Space**, type, pre
 - Clipboard history, in memory only, with your last copies right under the bar
 - Fuzzy matching that ignores diacritics ("scoala" finds "Școala") and learns what you use most
 
-Tested in a release build with up to 200,000 indexed files (the default `fileMaxEntries`), 400 apps, and 50 clipboard items of 100 KB on a 4-core PC: a keystroke takes about 1 ms with 10,000 files (11 ms for `clip`) and 17 to 38 ms with 200,000, and the empty bar lists your 10 newest copies and your recent items in under 0.5 ms at any size. Searches run off the window's thread, so a slow one never delays Alt+Space. Lower `fileMaxEntries` in `settings.json` (it applies after a restart) if typing feels slow.
+Tested in a release build with up to 200,000 indexed files (the default `fileMaxEntries`), 400 apps, and 50 clipboard items of 100 KB on a 4-core PC: a keystroke takes about 1 ms with 10,000 files (11 ms for `clip`) and 17 to 38 ms with 200,000, and the empty bar lists your 10 newest copies and your recent items in under 1 ms. Searches run off the window's thread, so a slow one never delays Alt+Space. Lower `fileMaxEntries` in `settings.json` (it applies after a restart) if typing feels slow.
 
 ## Install
 

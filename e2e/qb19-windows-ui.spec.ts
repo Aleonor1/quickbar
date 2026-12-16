@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // QB-19 UI charters the tester walked that qb19-windows.spec.ts does not cover:
 // typing clears the closed-window message and keeps the bar open; a window found
-// by its program name runs with the keyboard and hides the bar.
+// by its title runs with the keyboard and hides the bar.
 
 const calls = (page: Page, method: string) =>
   page.evaluate((m) => window.__quickbarDemo!.calls.filter((c) => c.method === m).map((c) => c.args), method);

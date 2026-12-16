@@ -32,10 +32,13 @@ test("J10: excel lists the Excel window first and the app below it, and Enter sw
   await search.press("Enter");
   await expect.poll(() => calls(page, "execute")).toEqual([["win:1a2b", false]]);
   await expect.poll(() => calls(page, "hide")).toHaveLength(1);
-  // A window is never a recent item: the next empty bar has nothing to list.
+  // A window is never a recent item: the next empty bar lists the sample copies and no window row.
   await page.evaluate(() => window.__quickbarDemo!.emit("shown"));
-  await expect(page.getByText("Type to search apps, files, and commands")).toBeVisible();
-  await expect(options).toHaveCount(0);
+  await expect(search).toHaveValue("");
+  await expect(options.first()).toHaveText(/Invoice 2024-118/);
+  await expect(options).toHaveCount(3);
+  await expect(options.filter({ hasText: "Book1 - Excel" })).toHaveCount(0);
+  await expect(options.locator(".glyph").filter({ hasText: /^T$/ })).toHaveCount(0);
 });
 
 test("J10 unhappy path: a window that closed says so in the footer and the bar stays", async ({ page }) => {

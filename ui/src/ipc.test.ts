@@ -231,7 +231,7 @@ describe("demo backend", () => {
   it("switches to a window without listing it as recent, and a closed sample window says so", async () => {
     const backend = createDemoBackend(now);
     expect(await backend.execute("win:1a2b", false)).toEqual({ status: "done", message: null, keepOpen: false });
-    expect(await backend.search("")).toEqual([]);
+    expect((await backend.search("")).filter((item) => item.id.startsWith("win:"))).toEqual([]);
     expect(await backend.execute("win:5e6f", false)).toEqual({
       status: "error",
       message: "That window is closed. Search again.",

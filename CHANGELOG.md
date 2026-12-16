@@ -4,6 +4,8 @@ All notable changes to quickbar. Versions follow semver.
 
 ## [Unreleased]
 
+- QB-22 Automatic updates: an installed quickbar checks GitHub Releases a minute after it starts and then daily, downloads a newer `quickbar-setup.exe`, installs it only when its SHA-256 matches GitHub's digest, silently and while the bar is hidden, then restarts and says which version now runs. "Check for quickbar updates" (type `update`) and the tray item "Check for updates" check on demand; a portable copy is only told about the new version; `autoUpdate: false` turns the automatic check off.
+
 ## [0.2.0] - 2026-12-14
 
 - QB-17 Release hardening: the release workflow now hands its write token only to the step that publishes the release, and the checkout no longer stores it, so the install scripts and build scripts of dependencies cannot read it.

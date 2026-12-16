@@ -156,3 +156,21 @@ Delete `%LOCALAPPDATA%\dev.quickbar.app\icons\` before row 1 to test a first sta
 | 7 | Run an app from the list, then show the bar with an empty query. | The recent app is listed with its icon. |
 | 8 | Switch Windows to dark mode and show the bar with app results. | The icons are drawn as they are (no theming); the rows stay readable. |
 | 9 | Quit quickbar, delete the folder `%LOCALAPPDATA%\dev.quickbar.app\icons\`, create an empty file named `icons` in its place, start quickbar, and type an app name. | Icons still show. The log has one "icons not saved: ..." warning naming that path, however many icons are read; after a restart the icons come after a few seconds instead of at once. Delete the file afterwards. |
+
+## QB-22 Automatic updates
+
+Needs the installed build (`quickbar-setup.exe`) unless a row says otherwise. Rows 1 to 3 need release `v0.3.0` published; row 5 needs a newer release, or an installed build whose version was lowered on purpose (for example 0.2.9 in `Cargo.toml`, `package.json`, and `src-tauri/tauri.conf.json`) while `v0.3.0` is the latest release.
+
+| # | Step | Expected |
+| --- | --- | --- |
+| 1 | With 0.3.0 installed and `v0.3.0` the latest release, show the bar, type `update`, and press Enter on "Check for quickbar updates" (subtitle "quickbar 0.3.0"). | The footer says "quickbar 0.3.0 is up to date." and the bar stays open. |
+| 2 | Right-click the tray icon. Choose "Check for updates". | The item sits above "Quit". A balloon with an information icon says "quickbar 0.3.0 is up to date." |
+| 3 | Turn the network off (airplane mode), then run the command again. | The footer says "Could not check for updates: " and a reason, and the bar stays open. Turn the network back on. |
+| 4 | Run `quickbar-portable.exe` of a version older than the latest release (or with a lowered version, as above) and run the command. | The footer says "quickbar <new> is available. This copy is portable: get the new one from the Releases page." Nothing downloads or installs; no `%TEMP%\quickbar-update\` folder appears. |
+| 5 | With the older installed build, start quickbar and keep the bar open for two minutes. Then hide it. | Within a minute of start the log has "update check: quickbar <new> is available. It installs when the bar closes." While the bar is open nothing installs. Within 30 seconds of hiding it, quickbar exits, the installer runs with no window, and quickbar starts again by itself. A balloon with an information icon says "quickbar was updated to <new>." SmartScreen does not ask. |
+| 6 | After row 5, open the tray menu, type a recent query, and open `settings.json`. | Settings, learned picks (`usage.json`), and "Launch at login" (Task Manager, Startup apps) are as before. `%TEMP%\quickbar-update\` is gone. The command now says "quickbar <new> is up to date." |
+| 7 | Repeat row 5 but run the command instead of waiting a minute. | The footer says "quickbar <new> is available. It installs when the bar closes." Running it again before hiding the bar gives the same answer. The install follows when the bar hides. |
+| 8 | Set `"autoUpdate": false`, quit and start quickbar, wait five minutes. | The log says "automatic false" and has no "update check" line. The command still checks and answers. Set it back to `true`. |
+| 9 | Read the log after rows 1 to 8. | Update lines name versions, the GitHub addresses, and errors only: no file contents, clipboard text, or search text. |
+| 10 | Run a development build (`npm run tauri dev`) and run the command. | The footer says "Updates are off in development builds." and the log has no "update check" line. |
+| 11 | Hold Alt+Space in another program and start quickbar (QB-7 row 14). | The hotkey balloon still has the warning icon. |
